@@ -14,6 +14,9 @@ import { SessionView } from "./SessionView";
 
 export function SessionWindow({ target }: { target: SessionTarget }) {
   const [session, setSession] = useState<RemoteSession | null>(null);
+  // 小程序 / 手机浏览器用 ?mobile=1 打开：多一个软键盘按键条（见 MobileKeys）
+  const mobile =
+    typeof location !== "undefined" && new URLSearchParams(location.search).get("mobile") === "1";
   const immersive = useStore((s) => s.immersive);
   // 语言切换时重新渲染（窗口标题里的“显示 N”跟着变）
   const lang = useLang();
@@ -131,7 +134,7 @@ export function SessionWindow({ target }: { target: SessionTarget }) {
       <div className="workspace">
         <main className="main">
           {session ? (
-            <SessionView key={session.id} s={session} pinnedDisplay={target.display} />
+            <SessionView key={session.id} s={session} pinnedDisplay={target.display} mobile={mobile} />
           ) : (
             <div className="session-loading">
               <span className="spinner large" />

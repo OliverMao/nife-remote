@@ -1,0 +1,14 @@
+<view class="screen">
+  <navbar title="Nife Remote" subtitle="登录" />
+
+  <view class="page">
+    <view class="card">
+      <text class="lead">用微信身份登录</text>
+      <text class="muted small lead-hint">同一个微信账号下的电脑会自动绑定，换一台手机也不用重新配对。</text>
+      <button class="primary" bindtap="signIn" loading="{{busy}}" disabled="{{busy}}">微信一键登录</button>
+      <text wx:if="{{error}}" class="error">{{error}}</text>
+    </view>
+
+    <text class="foot">{{baseUrl}}</text>
+  </view>
+</view>

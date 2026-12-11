@@ -17,8 +17,10 @@ anyhow = "1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 base64 = "0.22"
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+hmac = "0.12"
 hyper = { version = "1", features = ["server", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "service"] }
+rand = "0.9"
 rcgen = "0.14"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging"] }
 serde = { version = "1", features = ["derive"] }
@@ -30,8 +32,14 @@ tower = { version = "0.5", default-features = false, features = ["util"] }
 tower-http = { version = "0.6", features = ["fs"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+urlencoding = "2"
 
 # 工作区的 profile 只在工作区根生效，与中转服务器（根目录 Cargo.toml）相同
+[profile.dev]
+# 只保留行号级调试信息，不生成完整调试信息（MSVC 下是每个依赖一个 .pdb，很占空间）。
+# 需要完整调试信息时临时用：CARGO_PROFILE_DEV_DEBUG=2 cargo build
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 lto = "fat"

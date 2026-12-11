@@ -165,6 +165,42 @@ export interface AccountInfo {
   deviceOnline: Record<string, boolean>;
   /** 这些设备的说明（控制码 → 名字、系统）：本机没连过的设备也能显示名字 */
   deviceInfo: Record<string, { name: string; os: string }>;
+  /** 微信扫码创建 / 登录的账号（老版本服务端不返回，按 false） */
+  wechat?: boolean;
+  /** 有没有密码；微信账号刚开始没有，可以之后再设（老版本服务端不返回，按 true） */
+  hasPassword?: boolean;
+  /** 微信昵称（只用于显示；服务端没有就是 null） */
+  nickname?: string | null;
+  /** 账号登记的额外受信控制端公钥（网页控制台 / 手机页） */
+  controllers?: string[];
+}
+
+/** 扫码登录的票据（Rust 端 accounts::QrTicket）：服务端直接返回微信小程序码 */
+export interface QrTicket {
+  ticket: string;
+  /** 旧版二维码内容；新客户端不画它，只做兼容 */
+  content: string;
+  /** 微信小程序码：`data:image/png;base64,…`；生成失败时为空 */
+  image: string;
+  /** 小程序码生成失败的原因（`wx_code_page_invalid` 等） */
+  imageError?: string | null;
+  /** 服务端是否处于微信 mock 模式 */
+  mock?: boolean;
+  /** 过期时刻（Unix 秒） */
+  expiresAt: number;
+  /** 还剩几秒 */
+  ttl: number;
+}
+
+export type QrState = "pending" | "scanned" | "confirmed" | "canceled" | "expired";
+
+/** 扫码票据的轮询结果（Rust 端 accounts::QrPoll） */
+export interface QrPoll {
+  state: QrState;
+  expiresAt: number;
+  ttl: number;
+  /** confirmed 时是登录后的账号（凭证此时已经存进本机 session.json） */
+  account?: AccountInfo | null;
 }
 
 /** 界面自己的偏好和记录（profile.json，与 Rust 端 profile::Profile 对应） */
@@ -351,6 +387,25 @@ export interface FsPeerMessage {
 }
 
 /**
+ * 端口转发的一条规则（与 `client/src-tauri/src/ports.rs` 的 `RuleInfo` 对应）
+ *
+ * 一条规则 = 本机 `127.0.0.1:local` ↔ 对方电脑的 `127.0.0.1:remote`。
+ * `state`：`idle`（没在转）/ `starting`（正在连对方）/ `listening` / `failed`（`error` 里有原因）。
+ */
+export interface PortRule {
+  id: number;
+  code: string;
+  name: string;
+  remote: number;
+  local: number;
+  state: "idle" | "starting" | "listening" | "failed";
+  error: string;
+  conns: number;
+  sent: number;
+  received: number;
+}
+
+/**
  * 文件传输窗口里能直接跳过去的位置（与 `client/src-tauri/src/host/files.rs` 的 `FsPlace` 对应）
  *
  * `kind`：`drive` / `desktop` / `documents` / `downloads` / `pictures` / `videos` / `music`
@@ -478,12 +533,22 @@ export interface Backend {
   /** 注册一个账号（注册完直接登录） */
   accountRegister(name: string, password: string): Promise<AccountInfo>;
   accountLogin(name: string, password: string): Promise<AccountInfo>;
+  /** 申请一张扫码登录票据（服务端生成微信小程序码，图片在 image 里） */
+  accountQrCreate(): Promise<QrTicket>;
+  /** 轮询扫码状态；confirmed 时凭证已经存进本机，account 是登录后的账号 */
+  accountQrPoll(ticket: string): Promise<QrPoll>;
+  /** 取消这次扫码登录（关掉登录页 / 过期时调用，失败不要紧） */
+  accountQrCancel(ticket: string): Promise<void>;
   /** 改密码（成功后服务端作废旧凭证，本机换成新的） */
   accountChangePassword(oldPassword: string, newPassword: string): Promise<AccountInfo>;
-  /** 登录同一个账号的设备（控制码 + 各自的控制台公钥） */
+  /** 账号新增受信控制端（网页控制台 / 手机页）时推送公钥 */
+  onAccountControllers(cb: (controllers: string[]) => void): () => void;
+  /** 登录同一个账号的设备（控制码 + 各自的控制台公钥、名字、系统） */
   accountDevices(): Promise<AccountDevice[]>;
-  /** 把设备列表存进账号 */
-  accountSaveDevices(devices: AccountDevice[]): Promise<void>;
+  /** 登记一台设备（只动这一台，返回登记后的完整列表） */
+  accountAddDevice(code: string, key: string): Promise<AccountDevice[]>;
+  /** 把一台设备移出账号（只动这一台，返回移除后的完整列表） */
+  accountRemoveDevice(code: string): Promise<AccountDevice[]>;
   /** 报个到（每 30 秒一次）：账号里的其它设备据此看到本机在线 */
   accountHeartbeat(code: string): Promise<void>;
 
@@ -497,6 +562,18 @@ export interface Backend {
   peerFsClose(tid: number): void;
   /** 对面发来的回答 / 隧道断了。返回取消订阅的函数 */
   onFsPeer(cb: (m: FsPeerMessage) => void): () => void;
+
+  /** 打开一台电脑的**端口转发**窗口（一个控制码一个窗口；已经有了就切到前面） */
+  openPortsWindow(target: { code: string; name: string }): Promise<void>;
+  /** 现在这几条端口转发规则 */
+  portsList(): Promise<PortRule[]>;
+  /** 加一条并开始转发（`local` 填 0 = 由系统挑一个空闲端口） */
+  portsAdd(target: { code: string; name: string; remote: number; local: number }): Promise<PortRule>;
+  portsStart(id: number): Promise<void>;
+  portsStop(id: number): Promise<void>;
+  portsRemove(id: number): Promise<void>;
+  /** 规则变了（状态、连接数、流量）。返回取消订阅的函数 */
+  onPortsChanged(cb: (list: PortRule[]) => void): () => void;
 
   /** 账号的设备列表变了（账号服务推的：名字、系统、在线状态，见 src-tauri/src/presence.rs） */
   onAccountDevices(cb: (devices: AccountDevice[]) => void): () => void;

@@ -21,7 +21,7 @@ pub mod controller;
 pub mod host;
 pub mod select;
 mod socket;
-pub(crate) mod tls;
+pub mod tls;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
@@ -35,8 +35,9 @@ pub use socket::Punch;
 pub(crate) use socket::bind;
 
 /// 问路由用的公网地址（[`route_ip`]：UDP 的 connect 不发包，哪个公网地址都行）
-const PUBLIC_V4: SocketAddr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53);
-const PUBLIC_V6: SocketAddr = SocketAddr::new(
+pub(crate) const PUBLIC_V4: SocketAddr =
+    SocketAddr::new(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), 53);
+pub(crate) const PUBLIC_V6: SocketAddr = SocketAddr::new(
     IpAddr::V6(Ipv6Addr::new(0x2606, 0x4700, 0x4700, 0, 0, 0, 0, 0x1111)),
     53,
 );
@@ -69,7 +70,7 @@ pub(crate) fn candidates(
 }
 
 /// 往 `to` 去时本机用哪个地址：UDP 的 connect 不发包，只是选好路由。没有路由、只有链路本地地址时为 `None`
-fn route_ip(to: SocketAddr) -> Option<IpAddr> {
+pub(crate) fn route_ip(to: SocketAddr) -> Option<IpAddr> {
     let bind: SocketAddr = if to.is_ipv4() {
         (Ipv4Addr::UNSPECIFIED, 0).into()
     } else {
@@ -78,8 +79,11 @@ fn route_ip(to: SocketAddr) -> Option<IpAddr> {
     let s = std::net::UdpSocket::bind(bind).ok()?;
     s.connect(to).ok()?;
     let ip = s.local_addr().ok()?.ip();
+    // 链路本地（169.254/16、fe80::/10）从哪里也连不过去：网卡没拿到 DHCP 地址、
+    // VPN 和虚拟网卡的临时地址都在这一段。当成候选地址发出去只是浪费一轮；
+    // 默认路由恰好走在这种网卡上时，本轮就只剩一个公网地址了——同一内网当然连不上
     let usable = match ip {
-        IpAddr::V4(ip) => !ip.is_unspecified(),
+        IpAddr::V4(ip) => !(ip.is_unspecified() || ip.is_link_local()),
         IpAddr::V6(ip) => !(ip.is_unspecified() || ip.is_unicast_link_local()),
     };
     usable.then_some(ip)

@@ -11,7 +11,7 @@ name: nife-remote-web
 services:
   nife-remote-web:
     # 和构建机打出来的 tag 必须完全一致；升级就是换 tag，然后 docker compose pull && docker compose up -d
-    image: ${NIFE_REMOTE_WEB_IMAGE:?set NIFE_REMOTE_WEB_IMAGE in .env, e.g. mirror.yoobit.cn/nife-remote-web:0.0.1}
+    image: ${NIFE_REMOTE_WEB_IMAGE:?set NIFE_REMOTE_WEB_IMAGE in .env, e.g. mirror.yoobit.cn/nife-remote-web:0.0.3}
     container_name: nife-remote-web
     restart: unless-stopped
     ports:
@@ -30,6 +30,8 @@ services:
       NIFE_REMOTE_NAME: ${NIFE_REMOTE_NAME:-Nife Remote Web}
       # 访问密码（浏览器弹出登录框，用户名随意）。留空则任何能访问这个端口的人都能使用控制台
       NIFE_REMOTE_WEB_PASSWORD: ${NIFE_REMOTE_WEB_PASSWORD:-}
+      # 手机控制启动链接的共享密钥（和 server/auth 的 NIFE_REMOTE_LAUNCH_SECRET 一致）
+      NIFE_REMOTE_LAUNCH_SECRET: ${NIFE_REMOTE_LAUNCH_SECRET:-}
       # 自动生成 HTTPS 证书时写入的域名 / IP（逗号分隔）
       NIFE_REMOTE_WEB_CERT_NAMES: ${NIFE_REMOTE_WEB_CERT_NAMES:-localhost}
       RUST_LOG: info

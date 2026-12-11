@@ -1,0 +1,22 @@
+.lead {
+  display: block;
+  font-size: 34rpx;
+  font-weight: 600;
+}
+.confirm-box {
+  margin: 26rpx 0 8rpx;
+  padding: 28rpx;
+  border-radius: 18rpx;
+  background: #f7f5ff;
+  border: 1rpx solid #e8e1ff;
+  display: flex;
+  flex-direction: column;
+  gap: 10rpx;
+}
+.client {
+  font-size: 40rpx;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: break-all;
+  color: var(--text);
+}

@@ -50,7 +50,7 @@ services:
   # ── 账号服务（server/auth，FastAPI）：注册 / 登录 / 本账号设备 ──
   # 和中转服务器互不影响：没配镜像就注释掉这一段，远程控制照样能用，只是登录用不了。
   nife-remote-auth:
-    image: ${NIFE_REMOTE_AUTH_IMAGE:?set NIFE_REMOTE_AUTH_IMAGE in .env, e.g. mirror.naig.us/nife-remote-auth:0.0.1}
+    image: ${NIFE_REMOTE_AUTH_IMAGE:?set NIFE_REMOTE_AUTH_IMAGE in .env, e.g. mirror.naig.us/nife-remote-auth:0.0.3}
     container_name: nife-remote-auth
     restart: unless-stopped
     ports:
@@ -76,6 +76,23 @@ services:
       # 分配给客户端的中转服务器（客户端只填账号服务地址，地址和指纹都从这里来）
       NIFE_REMOTE_AUTH_RELAY_HOST: ${NIFE_REMOTE_AUTH_RELAY_HOST:-}
       NIFE_REMOTE_AUTH_RELAY_FP: ${NIFE_REMOTE_AUTH_RELAY_FP:-}
+      # 微信小程序扫码登录。AppID / AppSecret 不填时用占位值，SECRET 是占位值就自动 mock
+      # （不请求微信）；填了真实 Secret 会自动走真实接口，也可以显式设 MOCK=1/0
+      NIFE_REMOTE_AUTH_WX_APPID: ${NIFE_REMOTE_AUTH_WX_APPID:-wx0000000000000000}
+      NIFE_REMOTE_AUTH_WX_SECRET: ${NIFE_REMOTE_AUTH_WX_SECRET:-mock-wechat-secret-replace-me}
+      NIFE_REMOTE_AUTH_WX_MOCK: ${NIFE_REMOTE_AUTH_WX_MOCK:-}
+      # 旧二维码内容里的服务地址；空 = niferemote://login/<ticket>（新客户端只显示小程序码）
+      NIFE_REMOTE_AUTH_PUBLIC_URL: ${NIFE_REMOTE_AUTH_PUBLIC_URL:-}
+      # 手机控制：网页控制台（client/web）的 HTTPS 地址和共享密钥
+      NIFE_REMOTE_AUTH_WEB_URL: ${NIFE_REMOTE_AUTH_WEB_URL:-}
+      NIFE_REMOTE_LAUNCH_SECRET: ${NIFE_REMOTE_LAUNCH_SECRET:-}
+      NIFE_REMOTE_AUTH_LAUNCH_TTL: ${NIFE_REMOTE_AUTH_LAUNCH_TTL:-120}
+      NIFE_REMOTE_AUTH_QR_TTL: ${NIFE_REMOTE_AUTH_QR_TTL:-120}
+      NIFE_REMOTE_AUTH_QR_PER_MINUTE: ${NIFE_REMOTE_AUTH_QR_PER_MINUTE:-30}
+      NIFE_REMOTE_AUTH_WX_CODE_PAGE: ${NIFE_REMOTE_AUTH_WX_CODE_PAGE:-pages/scan/scan}
+      NIFE_REMOTE_AUTH_WX_CODE_ENV: ${NIFE_REMOTE_AUTH_WX_CODE_ENV:-release}
+      NIFE_REMOTE_AUTH_WX_CODE_CHECK_PATH: ${NIFE_REMOTE_AUTH_WX_CODE_CHECK_PATH:-1}
+      NIFE_REMOTE_AUTH_WX_CODE_WIDTH: ${NIFE_REMOTE_AUTH_WX_CODE_WIDTH:-430}
     logging:
       driver: json-file
       options:

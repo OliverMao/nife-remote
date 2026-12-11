@@ -89,7 +89,7 @@ curl -fsSL  $base/.env.example -o .env
 
 ```ini
 NIFE_REMOTE_IMAGE=mirror.naig.us/nife-remote-server:0.0.1
-NIFE_REMOTE_AUTH_IMAGE=mirror.naig.us/nife-remote-auth:0.0.1
+NIFE_REMOTE_AUTH_IMAGE=mirror.naig.us/nife-remote-auth:0.0.3
 NIFE_REMOTE_AUTH_RELAY_HOST=relay.example.com:4433   # 客户端直连的中转地址（原样交给客户端）
 NIFE_REMOTE_AUTH_RELAY_FP=                           # 留空 = 由客户端在连接时自行信任
 ```
@@ -114,6 +114,8 @@ curl -s https://auth.example.com/relay         # {"relay":{"address":"...","fing
 ```
 
 首次启动自动建账号 `niferemote` / `niferemote`，登录后立刻改密码。
+也可以不用账号密码：桌面端显示微信小程序码，微信扫码直接打开小程序确认后按 openid 登录，设备自动绑到该微信身份
+（AppID / AppSecret 默认是占位 mock，见 `server/auth/README.md` 的"微信小程序码登录"）。
 
 - 中转服务器**不要**放进 Caddy：它是 UDP 4433 的 QUIC，代理不了，客户端直连
 - 数据在 `data/`（证书、控制码数据库、`auth/accounts.json`），**保留这个目录**
@@ -193,7 +195,8 @@ docker compose pull && docker compose up -d
 |---|---|
 | `crates/` | 协议（`nife-remote-proto`）和客户端到服务器的链路（`nife-remote-link`） |
 | `server/core/` | 中转服务器（Rust + QUIC） |
-| `server/auth/` | 账号服务（Python + FastAPI，账号与"本账号设备"） |
+| `server/auth/` | 账号服务（Python + FastAPI，账号、微信小程序码登录与"本账号设备"） |
+| `miniapp/` | 微信小程序：小程序码登录电脑、查看同一微信账号下的设备、在手机里控制（web-view 打开网页控制台） |
 | `client/web/` | 网页控制台（和桌面版同一份界面、同一套控制台协议，只是换了个外壳：浏览器里用） |
 | `client/` | 桌面客户端：Tauri（Rust）+ React 界面，界面也给网页控制台用 |
 

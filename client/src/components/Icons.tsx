@@ -161,6 +161,17 @@ export const IconMicOff = (p: P) =>
 export const IconExpand = (p: P) => base(p, <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />);
 export const IconShrink = (p: P) => base(p, <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />);
 export const IconPower = (p: P) => base(p, <path d="M12 3v8M6.4 6.6a8 8 0 1 0 11.2 0" />);
+/** 旋转 / 横竖屏切换 */
+export const IconRotate = (p: P) =>
+  base(
+    p,
+    <>
+      <path d="M20 11a8 8 0 0 0-14.5-4.6L3 9" />
+      <path d="M3 4v5h5" />
+      <path d="M4 13a8 8 0 0 0 14.5 4.6L21 15" />
+      <path d="M21 20v-5h-5" />
+    </>,
+  );
 export const IconRefresh = (p: P) =>
   base(p, <path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4" />);
 export const IconChevron = (p: P) => base(p, <path d="M6 9l6 6 6-6" />);
@@ -193,6 +204,15 @@ export const IconInfo = (p: P) =>
   );
 export const IconWarn = (p: P) =>
   base(p, <path d="M12 3.5l9.5 16.5h-19L12 3.5zM12 10v4.5M12 17.5h.01" />);
+/** 扫码（登录二维码已扫 / 扫一扫按钮） */
+export const IconScan = (p: P) =>
+  base(
+    p,
+    <>
+      <path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16" />
+      <path d="M4 12h16" />
+    </>,
+  );
 export const IconHistory = (p: P) =>
   base(p, <path d="M3.5 12a8.5 8.5 0 1 0 2.5-6M3.5 4v4h4M12 7.5V12l3 2" />);
 export const IconArrowRight = (p: P) => base(p, <path d="M5 12h14M13 6l6 6-6 6" />);

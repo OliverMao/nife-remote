@@ -13,17 +13,18 @@ export function AccountButton() {
   const t = useT();
   const account = useStore((s) => s.account);
   const [open, setOpen] = useState(false);
+  const label = account ? account.nickname?.trim() || (account.wechat ? t("account.wechatName") : account.name) : t("account.title");
   return (
     <div className="menu-anchor">
       <button
         className={`ta-icon ${open ? "on" : ""} ${account ? "signed-in" : ""}`}
-        title={account ? account.name : t("account.title")}
-        aria-label={account ? account.name : t("account.title")}
+        title={label}
+        aria-label={label}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
         {account ? (
-          <span className="ta-avatar">{account.name.slice(0, 1).toUpperCase()}</span>
+          <span className="ta-avatar">{label.slice(0, 1).toUpperCase()}</span>
         ) : (
           <IconUser size={17} />
         )}
@@ -42,6 +43,8 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
   const [oldPassword, setOldPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [changed, setChanged] = useState(false);
+  // 微信扫码创建的账号一开始没有密码：这里只填新密码就能设一个（服务端允许 old_password 为空）
+  const hasPassword = account?.hasPassword !== false;
 
   const changePassword = async (e: FormEvent) => {
     e.preventDefault();
@@ -49,7 +52,7 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
     setError(null);
     setChanged(false);
     try {
-      const info = await api.accountChangePassword(oldPassword, newPassword);
+      const info = await api.accountChangePassword(hasPassword ? oldPassword : "", newPassword);
       store.setAccount(info);
       setChanged(true);
       setOldPassword("");
@@ -62,30 +65,35 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
   };
 
   if (account) {
+    const name = account.nickname?.trim() || (account.wechat ? t("account.wechatName") : account.name);
     return (
       <Popover className="account-menu" onClose={onClose}>
         <div className="am-head">
-          <span className="ta-avatar big">{account.name.slice(0, 1).toUpperCase()}</span>
+          <span className="ta-avatar big">{name.slice(0, 1).toUpperCase()}</span>
           <div className="am-head-text">
-            <div className="am-name">{account.name}</div>
-            <div className="muted small">{t("account.local")}</div>
+            <div className="am-name">{name}</div>
+            <div className="muted small">{t(account.wechat ? "account.wechat" : "account.local")}</div>
           </div>
         </div>
         <div className="am-actions">
           <button className={`am-item ${changing ? "open" : ""}`} onClick={() => setChanging((c) => !c)}>
-            <span className="am-item-text">{t("account.change")}</span>
+            <span className="am-item-text">{t(hasPassword ? "account.change" : "account.setPassword")}</span>
           </button>
           {changing && (
             <form className="acc-form" onSubmit={changePassword}>
-              <input
-                className="acc-input"
-                type="password"
-                value={oldPassword}
-                onChange={(e) => setOldPassword(e.target.value)}
-                placeholder={t("account.oldPassword")}
-                aria-label={t("account.oldPassword")}
-                disabled={busy}
-              />
+              {hasPassword ? (
+                <input
+                  className="acc-input"
+                  type="password"
+                  value={oldPassword}
+                  onChange={(e) => setOldPassword(e.target.value)}
+                  placeholder={t("account.oldPassword")}
+                  aria-label={t("account.oldPassword")}
+                  disabled={busy}
+                />
+              ) : (
+                <div className="muted small">{t("account.setPasswordHint")}</div>
+              )}
               <input
                 className="acc-input"
                 type="password"
@@ -98,9 +106,9 @@ function AccountMenu({ onClose }: { onClose: () => void }) {
               <button
                 className="primary-btn"
                 type="submit"
-                disabled={busy || oldPassword.length < 6 || newPassword.length < 6}
+                disabled={busy || newPassword.length < 6 || (hasPassword && oldPassword.length < 6)}
               >
-                {t("account.savePassword")}
+                {t(hasPassword ? "account.savePassword" : "account.setPassword")}
               </button>
               {changed && <div className="muted small">{t("account.passwordChanged")}</div>}
             </form>

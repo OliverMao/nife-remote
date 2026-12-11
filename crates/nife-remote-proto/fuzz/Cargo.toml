@@ -40,3 +40,7 @@ path = "fuzz_targets/session_header.rs"
 test = false
 doc = false
 bench = false
+
+# 与其他工作区一致：只留行号级调试信息，libFuzzer 的产物（fuzz/target）不用堆完整 .pdb
+[profile.dev]
+debug = "line-tables-only"

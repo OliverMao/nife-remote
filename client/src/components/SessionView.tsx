@@ -14,6 +14,8 @@ import {
 } from "./Icons";
 import { ControlCenter } from "./ControlCenter";
 import { Logo } from "./Logo";
+import { MobileKeys } from "./MobileKeys";
+import { MobileSessionView } from "./MobileSessionView";
 import { fmtKbps } from "./QualityPanel";
 import { WindowButtons } from "./WindowButtons";
 
@@ -85,7 +87,23 @@ function useToolbarReveal(active: boolean, toolbar: RefObject<HTMLElement | null
   return revealed;
 }
 
-export function SessionView({ s, pinnedDisplay = null }: { s: RemoteSession; pinnedDisplay?: number | null }) {
+interface SessionViewProps {
+  s: RemoteSession;
+  pinnedDisplay?: number | null;
+  mobile?: boolean;
+}
+
+export function SessionView(props: SessionViewProps) {
+  // 手机走完全独立的布局和手势层；桌面 / 网页控制台原样保留。
+  if (props.mobile) return <MobileSessionView s={props.s} />;
+  return <DesktopSessionView {...props} />;
+}
+
+function DesktopSessionView({
+  s,
+  pinnedDisplay = null,
+  mobile = false,
+}: SessionViewProps) {
   // 订阅语言切换（文案直接用导入的 t）
   useT();
   useSession(s);
@@ -313,7 +331,15 @@ export function SessionView({ s, pinnedDisplay = null }: { s: RemoteSession; pin
               <IconSettings size={17} />
               <span>{t("session.controlCenter")}</span>
             </button>
-            {center && <ControlCenter s={s} onClose={closeCenter} onToast={setToast} onFullscreen={fullscreen} />}
+            {center && (
+              <ControlCenter
+                s={s}
+                mobile={mobile}
+                onClose={closeCenter}
+                onToast={setToast}
+                onFullscreen={fullscreen}
+              />
+            )}
           </div>
         </div>
         {/* 无边框窗口：最小化 / 最大化 / 关闭由界面画（全屏时浮动的工具栏里不摆窗口按钮） */}
@@ -438,6 +464,8 @@ export function SessionView({ s, pinnedDisplay = null }: { s: RemoteSession; pin
           </div>
         )}
         {toast && <div className="toast">{toast}</div>}
+        {/* 手机 web-view：触摸屏没有实体键盘，给一个调输入法的文字框和常用按键 */}
+        {mobile && <MobileKeys s={s} />}
       </div>
     </div>
   );

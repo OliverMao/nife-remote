@@ -1,0 +1,5 @@
+<web-view wx:if="{{url}}" src="{{url}}" bindmessage="onMessage"></web-view>
+<view wx:else class="page">
+  <view class="empty">{{error || '没有拿到控制页地址'}}</view>
+  <button class="ghost" bindtap="back">返回设备列表</button>
+</view>

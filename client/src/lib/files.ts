@@ -2,11 +2,18 @@
 // 不再经过远程会话——所以不需要有人正在看对方画面，也不需要配对码，只要对方在线、而且在同一个账号里。
 //
 // 一问一答：每次请求带一个 `req` 号，对面的回答原样带回来（`fs-peer` 事件），这里据此 resolve。
-// 一次最多 MAX_CHUNK 字节，界面据此算进度，也不需要额外的流控。
+// 一个 `req` 一个回答，所以**可以同时挂多个请求**（见 FileTransfer.tsx 的读窗口）；
+// 一次最多 MAX_CHUNK 字节，界面据此算进度。
 import { api, type FsEntry, type FsPlace, type Problem } from "./api";
 
-/** 一次读 / 写最多这么多字节（Rust 那边也按这个上限截断） */
-export const MAX_CHUNK = 512 * 1024;
+/**
+ * 一次读 / 写最多这么多字节（Rust 那边也按这个上限截断）。
+ *
+ * 2 MB 而不是 512 KB：每一块都是一个完整的来回（控制端 → 账号服务 → 对方 → 账号服务 → 控制端），
+ * 账号服务在远端时一个来回几十毫秒，块越小越是在等而不是在传。再大也没意义：
+ * base64 之后要乘 4/3，而账号服务单帧上限 4 MB（见 server/auth 的 FS_MAX_MESSAGE）。
+ */
+export const MAX_CHUNK = 2 * 1024 * 1024;
 
 /** 能直接跳过去的位置（盘符、桌面、下载……）和默认目录 */
 export interface FsRoots {

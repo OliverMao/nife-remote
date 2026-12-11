@@ -69,12 +69,27 @@ impl Auth {
     }
 }
 
-/// 中间件：没有设置密码时直接放行
+/// 中间件：没有设置密码时直接放行；手机启动链接换来的 Cookie 只放行手机页和 WebSocket
 pub async fn check(State(app): State<Arc<App>>, req: Request, next: Next) -> Response {
+    // /launch 自己验启动令牌（见 crate::launch::open），不能先被网页控制台的密码挡住。
+    // /controller-key 是公开的控制端公钥，账号服务需要读到它才能自动信任网页控制台。
+    if matches!(req.uri().path(), "/launch" | "/controller-key") {
+        return next.run(req).await;
+    }
     let Some(auth) = &app.auth else {
         return next.run(req).await;
     };
     if auth.cookie_ok(req.headers()) {
+        return next.run(req).await;
+    }
+    // 手机的启动 Cookie 只开手机控制页（和它要用的静态资源、/ws）；
+    // 不能顺带打开桌面网页控制台的 index.html（那里有文件传输和端口转发）
+    if mobile_path(req.uri().path())
+        && app
+            .launch
+            .as_ref()
+            .is_some_and(|l| l.cookie_ok(req.headers()))
+    {
         return next.run(req).await;
     }
     match auth.basic(req.headers()) {
@@ -104,6 +119,14 @@ fn unauthorized() -> Response {
         "Nife Remote: password required",
     )
         .into_response()
+}
+
+/// 手机启动 Cookie 允许访问的路径：手机页、它加载的静态资源、控制端 WebSocket
+fn mobile_path(path: &str) -> bool {
+    path == "/mobile.html"
+        || path == "/ws"
+        || path == "/logo.png"
+        || path.starts_with("/assets/")
 }
 
 /// 比较时间与内容无关（先各自取哈希，再逐字节比较）

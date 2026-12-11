@@ -193,6 +193,7 @@ pub(crate) async fn run(mut s: Session) {
         round += 1;
         let hub = s.link.hub.clone();
         let ours = candidates(&hub.endpoint, &hub.relay, s.link.observed);
+        let offered = ours.clone();
         debug!(
             session_id = s.session_id,
             round,
@@ -236,10 +237,18 @@ pub(crate) async fn run(mut s: Session) {
             return;
         };
         failures += 1;
-        debug!(
-            session_id = s.session_id,
-            round, "no direct path this round"
-        );
+        // 第一轮打不通就说清楚发了哪些地址：同一内网却连不上时，先看这里有没有局域网地址、
+        // 再看被控端的防火墙（发布版里 debug 级看不到，所以第一轮用 warn）
+        if failures == 1 {
+            warn!(
+                session_id = s.session_id,
+                round,
+                ?offered,
+                "no direct path yet（被控端的防火墙拦住入站 UDP 是局域网里最常见的原因）"
+            );
+        } else {
+            debug!(session_id = s.session_id, round, "no direct path this round");
+        }
         tokio::time::sleep(*wait).await;
     }
 }

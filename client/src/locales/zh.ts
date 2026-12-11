@@ -8,11 +8,42 @@ export default {
 
   // 通用
   "login.subtitle": "登录后使用远程控制",
+  "login.qr": "扫码登录",
+  "login.password": "账号密码",
+  "login.qr.alt": "登录小程序码",
+  "login.qr.loading": "正在生成小程序码…",
+  "login.qr.waiting": "等待扫码",
+  "login.qr.scanHint": "用微信扫一扫，打开 Nife Remote 小程序并确认登录",
+  "login.qr.scanned": "已扫码，请在手机上确认登录",
+  "login.qr.confirmed": "登录成功",
+  "login.qr.expired": "小程序码已过期，正在刷新…",
+  "login.qr.canceled": "登录已取消",
+  "login.qr.refresh": "刷新小程序码",
+  "login.qr.left": "{n} 秒后失效",
+  "login.qr.error": "小程序码加载失败",
+  "mobile.keyboard": "键盘",
+  "mobile.close": "收起键盘",
+  "mobile.text": "输入文字，发送到远端",
+  "mobile.send": "发送",
+  "mobile.sent": "已发送",
+  "mobile.more": "更多",
+  "mobile.zoom": "缩放",
+  "mobile.zoomReset": "复位缩放",
+  "mobile.screen": "画面",
+  "mobile.sound": "声音",
+  "mobile.input": "输入",
+  "mobile.rotate": "请横屏使用",
+  "mobile.gestureHint": "单指点按左键（不移动光标），拖动移动鼠标；双指轻点右键，捏合缩放",
+  "mobile.orientation": "屏幕方向",
+  "mobile.portrait": "竖屏",
+  "mobile.rotateRight": "右横",
+  "mobile.rotateLeft": "左横",
   "login.noAuthHint": "这个安装包没有连上服务，请联系管理员获取正式版本。",
   "web.subtitle": "浏览器里的控制台",
   "web.noAccountHint": "网页版不需要账号登录：中转服务器是启动容器时配好的（NIFE_REMOTE_SERVER），直接开始、输入对方的控制码就能连。",
   "web.localName": "网页控制台",
   "web.start": "开始使用",
+  "common.close": "关闭",
   "common.cancel": "取消",
   "common.back": "返回",
   "common.delete": "删除",
@@ -112,6 +143,10 @@ export default {
   "account.hint": "账号保存在服务器上；本机只记登录凭证",
   "account.logout": "退出登录",
   "account.local": "本机账号",
+  "account.wechat": "微信账号",
+  "account.wechatName": "微信用户",
+  "account.setPassword": "设置密码",
+  "account.setPasswordHint": "这个账号还没有密码；设置后也可以在本页用密码登录",
   "assist.title": "远程协助",
   "assist.thisDevice": "本设备",
   "assist.allow": "允许他人远程协助",
@@ -154,7 +189,7 @@ export default {
   "device.tool.files": "文件传输",
   "device.tool.watch": "观看模式",
   "device.tool.terminal": "终端",
-  "device.tool.ports": "端口映射",
+  "device.tool.ports": "端口转发",
   "device.quickStart": "快速启动",
   "device.add": "添加",
   "device.soon": "还没做（界面稿）",
@@ -305,6 +340,28 @@ export default {
   "files.skip": "跳过",
   "files.replace": "替换",
   "files.keepBoth": "保留两者",
+  "ports.title": "端口转发",
+  "ports.subtitle": "用到对方电脑上的服务时用：在这里开一个本机端口，接到对方的端口。",
+  "ports.remote": "对方端口",
+  "ports.local": "本机端口",
+  "ports.auto": "自动",
+  "ports.add": "添加",
+  "ports.address": "本机地址",
+  "ports.state": "状态",
+  "ports.conns": "连接",
+  "ports.traffic": "流量",
+  "ports.start": "启动",
+  "ports.stop": "停止",
+  "ports.copy": "复制地址",
+  "ports.copied": "已复制",
+  "ports.empty": "还没有规则",
+  "ports.emptyHint": "填两个端口，点“添加”，然后在本机访问那个地址。",
+  "ports.state.idle": "未启动",
+  "ports.state.starting": "正在连接",
+  "ports.state.listening": "转发中",
+  "ports.state.failed": "转发失败",
+  "ports.onlyLoopback": "只监听本机（127.0.0.1），局域网里的其它电脑连不上。",
+  "ports.needAccount": "两台设备要在同一个账号里，对方在线才能转发。",
   "session.noPicture": "对方还没有发送画面",
   "session.noPictureHint": "对方电脑可能锁屏、没有接显示器，或者采集失败",
   "session.scale": "画面大小",
@@ -466,6 +523,48 @@ export default {
         return "密码不正确";
       case "no_such_user":
         return "账号不存在";
+      case "no_password":
+        return "这个账号用微信扫码登录，不需要密码";
+      case "bad_password":
+        return "密码长度要 6–128 位";
+      case "too_many_users":
+        return "服务器账号数量已达上限";
+      case "too_many_attempts":
+        return "尝试太多次，请一分钟后再试";
+      case "qr_not_found":
+      case "qr_expired":
+        return "小程序码已过期或不存在，请刷新";
+      case "qr_used":
+        return "这个小程序码已经用过了";
+      case "qr_canceled":
+        return "登录已取消";
+      case "qr_busy":
+        return "小程序码正在确认，请稍候";
+      case "too_many_tickets":
+        return "操作太频繁，请稍后再试";
+      case "bad_code":
+      case "wx_invalid_code":
+        return "微信登录凭证无效，请重新扫码";
+      case "wx_rate_limited":
+        return "微信登录太频繁，请稍后再试";
+      case "wx_risky":
+        return "微信认为这次登录有风险，已阻止";
+      case "wx_unavailable":
+        return "微信服务暂时不可用，请稍后再试";
+      case "wx_not_configured":
+        return "服务器还没配置微信登录，请联系管理员";
+      case "wx_mock":
+        return "服务器在本地 mock 模式，不能生成真实小程序码";
+      case "wx_code_page_invalid":
+        return "小程序还没有发布“确认登录”页面，请先发布新版小程序";
+      case "wx_code_failed":
+        return "小程序码生成失败，请稍后重试";
+      case "wx_code_unavailable":
+        return "暂时连不上微信，无法生成小程序码";
+      case "wx_credentials_invalid":
+        return "微信 AppID / AppSecret 无效，请检查服务器配置";
+      case "wx_token_failed":
+        return "微信 access_token 获取失败，请稍后重试";
       case "name_taken":
         return "该账号名已被使用";
       case "bad_name":

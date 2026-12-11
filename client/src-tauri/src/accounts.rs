@@ -4,11 +4,18 @@
 //! ```text
 //! POST {auth}/auth/register  {name, password} → {token, user}
 //! POST {auth}/auth/login     {name, password} → {token, user}
+//! POST {auth}/auth/qr                            → {ticket, content, image, expiresAt, ttl}
+//! GET  {auth}/auth/qr/<ticket>                   → {state, token?, user?}（手机确认后拿到凭证）
+//! POST {auth}/auth/qr/<ticket>/cancel            → 取消这次扫码
 //! POST {auth}/auth/logout    Bearer <token>
 //! GET  {auth}/auth/me        Bearer <token> → {user}
-//! GET  {auth}/auth/devices   Bearer <token> → {devices}
-//! PUT  {auth}/auth/devices   Bearer <token> {devices}
+//! GET  {auth}/auth/devices   Bearer <token> → {revision, devices}
+//! POST {auth}/auth/devices   Bearer <token> {code, key}   → 登记一台（只动这一台）
+//! DELETE {auth}/auth/devices/<code>            → 移除一台（只动这一台）
 //! ```
+//!
+//! 设备的增删用上面这两个单设备接口，不再用“读全量 → 本地改 → `PUT` 全量”：
+//! 两台设备各自这么干一次，后写的会把先写的刚登记的设备连同公钥、名字一并冲掉。
 //!
 //! 账号服务的地址**只有一个来源**：编译进程序的常量（见 [`DEFAULT_AUTH`]）。编译时由 `build.rs` 决定——
 //! 环境变量 `NIFE_REMOTE_AUTH` > `client/.env` > 默认的正式服务。运行时不读环境变量、不读 `config.toml`，
@@ -39,8 +46,24 @@ const TIMEOUT: Duration = Duration::from_secs(10);
 pub struct AccountDevice {
     pub code: String,
     pub key: String,
-    /// 这台设备现在在线（最近 90 秒内发过心跳，见 `server/auth` 的 `/auth/heartbeat`）
+    /// 这台设备现在在线（设备的 WebSocket 还连着，或最近 90 秒内发过心跳）
     pub online: bool,
+    /// 设备名。以前这个结构体里没有名字和系统：HTTP 拿回来的名字在反序列化时被丢掉，
+    /// 而界面每 30 秒就会用这份列表覆盖一次 store，于是 WebSocket 推来的名字隔 30 秒
+    /// 就被清空一次——看上去就像“设备名不同步”。
+    #[serde(default)]
+    pub name: String,
+    /// 系统（同上）
+    #[serde(default)]
+    pub os: String,
+}
+
+/// 一台设备的说明（`/auth/me` 里随账号一起下来的）：本机没连过的设备也能先显示名字
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AccountDeviceInfo {
+    pub name: String,
+    pub os: String,
 }
 
 /// 服务端返回的条目：新版本是 `{code, key}`，旧版本只有控制码
@@ -58,6 +81,8 @@ impl DeviceEntry {
                 code,
                 key: String::new(),
                 online: false,
+                name: String::new(),
+                os: String::new(),
             },
             DeviceEntry::Full(d) => d,
         }
@@ -74,6 +99,26 @@ pub struct AccountInfo {
     pub created_at: i64,
     #[serde(default)]
     pub devices: Vec<String>,
+    /// 这个账号是微信扫码创建 / 登录的（见 server/auth 的 /auth/wx/login）
+    #[serde(default)]
+    pub wechat: bool,
+    /// 账号有没有密码。微信账号一开始没有；老版本服务端不返回这个字段，按"有密码"处理
+    #[serde(default = "password_by_default")]
+    pub has_password: bool,
+    /// 微信昵称（只用于显示；没有就是内部自动生成的名字）
+    #[serde(default)]
+    pub nickname: Option<String>,
+    /// 账号登记的额外受信控制端公钥（网页控制台 / 手机页）：同账号被控端不用输配对码
+    #[serde(default)]
+    pub controllers: Vec<String>,
+    /// 每台设备的名字、系统（控制码 → 说明）：打开界面第一次渲染就能显示名字，
+    /// 不必等设备列表那次请求回来
+    #[serde(default)]
+    pub device_info: std::collections::BTreeMap<String, AccountDeviceInfo>,
+}
+
+fn password_by_default() -> bool {
+    true
 }
 
 /// 本机保存的登录状态
@@ -182,6 +227,131 @@ pub async fn login(name: &str, password: &str) -> Result<AccountInfo> {
     Ok(auth.user)
 }
 
+// ───────────────────────── 微信扫码登录 ─────────────────────────
+
+/// 扫码登录票据（`POST /auth/qr`）：服务端直接生成微信小程序码，桌面端显示 `image` 后轮询 [`qr_poll`]
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QrTicket {
+    pub ticket: String,
+    /// 旧版二维码内容：`niferemote://login/<ticket>` 或网页地址；新客户端不画它，只做兼容
+    #[serde(default)]
+    pub content: String,
+    /// 微信小程序码（`data:image/png;base64,…`）；生成失败时为空
+    #[serde(default)]
+    pub image: String,
+    /// 小程序码生成失败的原因（`wx_code_page_invalid` 等）；成功时没有
+    #[serde(default)]
+    pub image_error: Option<String>,
+    /// 服务端是否处于微信 mock 模式（mock 不会生成真实小程序码）
+    #[serde(default)]
+    pub mock: bool,
+    /// 过期时刻（Unix 秒）
+    pub expires_at: i64,
+    /// 还剩几秒
+    pub ttl: i64,
+}
+
+/// 轮询结果：`pending` / `scanned` / `confirmed` / `canceled` / `expired`
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct QrPoll {
+    pub state: String,
+    pub expires_at: i64,
+    pub ttl: i64,
+    /// `confirmed` 时是登录后的账号（凭证此时已经写进 `session.json`）
+    pub account: Option<AccountInfo>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct QrPollReply {
+    state: String,
+    #[serde(default)]
+    expires_at: i64,
+    #[serde(default)]
+    ttl: i64,
+    #[serde(default)]
+    token: Option<String>,
+    #[serde(default)]
+    user: Option<AccountInfo>,
+}
+
+/// 申请一张小程序码登录的票据。顺便告诉服务端这台电脑的名字，手机上确认时显示。
+pub async fn qr_create() -> Result<QrTicket> {
+    let name = crate::sysinfo::host_identity().0;
+    let r = client()?
+        .post(format!("{}/auth/qr", base()?))
+        // 服务端要先去微信换 access_token 再生成小程序码，可能比普通账号请求慢
+        .timeout(Duration::from_secs(25))
+        .json(&serde_json::json!({ "name": name }))
+        .send()
+        .await
+        .context("can't reach the account service")?;
+    let body = check(r).await?;
+    serde_json::from_value(body).context("unexpected QR reply from the account service")
+}
+
+/// 轮询票据。`confirmed` 时把服务端发来的凭证存进本机，并返回账号信息。
+pub async fn qr_poll(ticket: &str) -> Result<QrPoll> {
+    let ticket = check_ticket(ticket)?;
+    let r = client()?
+        .get(format!("{}/auth/qr/{ticket}", base()?))
+        .send()
+        .await
+        .context("can't reach the account service")?;
+    let body = check(r).await?;
+    let reply: QrPollReply =
+        serde_json::from_value(body).context("unexpected QR reply from the account service")?;
+    let mut account = None;
+    if reply.state == "confirmed" {
+        let token = reply
+            .token
+            .filter(|t| !t.is_empty())
+            .context("the account service confirmed the sign-in without a token")?;
+        let user = reply
+            .user
+            .context("the account service confirmed the sign-in without a user")?;
+        save_session(Session {
+            token: Some(token),
+            user: Some(user.clone()),
+        })?;
+        info!(account = %user.name, "logged in with a mini program code");
+        account = Some(user);
+    }
+    Ok(QrPoll {
+        state: reply.state,
+        expires_at: reply.expires_at,
+        ttl: reply.ttl,
+        account,
+    })
+}
+
+/// 取消这次扫码登录（桌面端关掉登录窗口 / 小程序码过期时调用；失败也不要紧）
+pub async fn qr_cancel(ticket: &str) -> Result<()> {
+    let ticket = check_ticket(ticket)?;
+    let r = client()?
+        .post(format!("{}/auth/qr/{ticket}/cancel", base()?))
+        .send()
+        .await
+        .context("can't reach the account service")?;
+    check(r).await?;
+    Ok(())
+}
+
+/// 票据是服务端发的 URL-safe 随机串；顺便挡住拼进 URL 的怪字符
+fn check_ticket(ticket: &str) -> Result<&str> {
+    let ticket = ticket.trim();
+    if ticket.is_empty()
+        || !ticket
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        bail!("invalid QR ticket");
+    }
+    Ok(ticket)
+}
+
 /// 退出登录：让服务端作废凭证，然后清掉本机的
 pub async fn logout() -> Result<()> {
     let session = load_session();
@@ -253,6 +423,11 @@ pub async fn devices() -> Result<Vec<AccountDevice>> {
         .await
         .context("can't reach the account service")?;
     let body = check(r).await?;
+    parse_devices(body)
+}
+
+/// 设备列表接口的返回：`{revision, devices}`（`revision` 是写接口的乐观锁版本，这里不用）
+fn parse_devices(body: serde_json::Value) -> Result<Vec<AccountDevice>> {
     let list: Vec<DeviceEntry> = serde_json::from_value(
         body.get("devices")
             .cloned()
@@ -267,7 +442,10 @@ pub fn token() -> Option<String> {
     load_session().token
 }
 
-/// 这台设备报到（每 30 秒一次）：账号里的其它设备据此看到它在线
+/// 这台设备报到（每 30 秒一次）：账号里的其它设备据此看到它在线。
+///
+/// 时带上了本机名字和系统：名字以前只有设备的 WebSocket 报到时才写，
+/// 于是“改了计算机名不重启就永远不更新”、“WebSocket 断了名字一直是旧的”。
 pub async fn heartbeat(code: &str) -> Result<()> {
     let session = load_session();
     let Some(token) = session.token else {
@@ -275,10 +453,11 @@ pub async fn heartbeat(code: &str) -> Result<()> {
             code: "not_signed_in".into()
         });
     };
+    let (name, os) = crate::sysinfo::host_identity();
     let r = client()?
         .post(format!("{}/auth/heartbeat", base()?))
         .bearer_auth(token)
-        .json(&serde_json::json!({ "code": code }))
+        .json(&serde_json::json!({ "code": code, "name": name, "os": os }))
         .send()
         .await
         .context("can't reach the account service")?;
@@ -286,8 +465,13 @@ pub async fn heartbeat(code: &str) -> Result<()> {
     Ok(())
 }
 
-/// 把设备列表存到账号里（每台带上它的控制台公钥，同账号的设备互相认）
-pub async fn save_devices(devices: &[AccountDevice]) -> Result<()> {
+/// 把一台设备登记到账号里（只动这一台）。
+///
+/// 以前这里是“读全量 → 本地加一条 → `PUT` 全量”：两台设备各自这么干一次，
+/// 后写的那台会把先写的刚登记的设备连同公钥、名字、在线状态一并删掉，
+/// 而且被删的那台不会自己补回来（报到只在控制码变化时重发）。
+pub async fn add_device(code: &str, key: &str) -> Result<Vec<AccountDevice>> {
+    let code = check_code(code)?;
     let session = load_session();
     let Some(token) = session.token else {
         bail!(Problem::Account {
@@ -295,14 +479,42 @@ pub async fn save_devices(devices: &[AccountDevice]) -> Result<()> {
         });
     };
     let r = client()?
-        .put(format!("{}/auth/devices", base()?))
+        .post(format!("{}/auth/devices", base()?))
         .bearer_auth(token)
-        .json(&serde_json::json!({ "devices": devices }))
+        .json(&serde_json::json!({ "code": code, "key": key }))
         .send()
         .await
         .context("can't reach the account service")?;
-    check(r).await?;
-    Ok(())
+    let body = check(r).await?;
+    parse_devices(body)
+}
+
+/// 把一台设备从账号里移除（只动这一台；它下次登录还会自己登记回来）
+pub async fn remove_device(code: &str) -> Result<Vec<AccountDevice>> {
+    let code = check_code(code)?;
+    let session = load_session();
+    let Some(token) = session.token else {
+        bail!(Problem::Account {
+            code: "not_signed_in".into()
+        });
+    };
+    let r = client()?
+        .delete(format!("{}/auth/devices/{code}", base()?))
+        .bearer_auth(token)
+        .send()
+        .await
+        .context("can't reach the account service")?;
+    let body = check(r).await?;
+    parse_devices(body)
+}
+
+/// 控制码要拼进 URL：只放行 6 位数字（与 `devices::valid_code` 一致）
+fn check_code(code: &str) -> Result<&str> {
+    let code = code.trim();
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) || code.starts_with('0') {
+        bail!("invalid device code");
+    }
+    Ok(code)
 }
 
 /// 改密码：要验旧的，成功后服务端作废所有旧凭证并给这一台发新的
@@ -329,12 +541,22 @@ pub async fn change_password(old_password: &str, new_password: &str) -> Result<A
     if token.is_empty() {
         bail!("the account service didn't return a new login token");
     }
-    let user = session.user.unwrap_or(AccountInfo {
-        id: String::new(),
-        name: String::new(),
-        created_at: 0,
-        devices: Vec::new(),
-    });
+    // 新版本服务端会把更新后的账号一起返回（微信账号第一次设密码后 hasPassword 变了）；老版本只有 token
+    let user = body
+        .get("user")
+        .and_then(|v| serde_json::from_value::<AccountInfo>(v.clone()).ok())
+        .or(session.user)
+        .unwrap_or(AccountInfo {
+            id: String::new(),
+            name: String::new(),
+            created_at: 0,
+            devices: Vec::new(),
+            wechat: false,
+            has_password: true,
+            nickname: None,
+            controllers: Vec::new(),
+            device_info: Default::default(),
+        });
     save_session(Session {
         token: Some(token),
         user: Some(user.clone()),

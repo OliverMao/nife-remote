@@ -1,0 +1,9 @@
+{
+  "navigationBarTitleText": "Nife Remote",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark",
+  "usingComponents": {
+    "navbar": "/components/navbar/navbar"
+  },
+  "navigationStyle": "custom"
+}

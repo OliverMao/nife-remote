@@ -7,11 +7,42 @@ const en: Record<MsgKey, Msg> = {
   "app.title": "Nife Remote Console",
 
   "login.subtitle": "Sign in to use remote control",
+  "login.qr": "WeChat code",
+  "login.password": "Account",
+  "login.qr.alt": "Sign-in mini program code",
+  "login.qr.loading": "Creating the mini program code…",
+  "login.qr.waiting": "Waiting for a scan",
+  "login.qr.scanHint": "Scan with WeChat, open the Nife Remote mini program and confirm",
+  "login.qr.scanned": "Scanned — confirm the sign-in on your phone",
+  "login.qr.confirmed": "Signed in",
+  "login.qr.expired": "The mini program code expired, refreshing…",
+  "login.qr.canceled": "Sign-in canceled",
+  "login.qr.refresh": "Refresh mini program code",
+  "login.qr.left": "Expires in {n}s",
+  "login.qr.error": "Can't load the mini program code",
+  "mobile.keyboard": "Keyboard",
+  "mobile.close": "Hide keyboard",
+  "mobile.text": "Type text to send to the remote computer",
+  "mobile.send": "Send",
+  "mobile.sent": "Sent",
+  "mobile.more": "More",
+  "mobile.zoom": "Zoom",
+  "mobile.zoomReset": "Reset zoom",
+  "mobile.screen": "Screen",
+  "mobile.sound": "Sound",
+  "mobile.input": "Input",
+  "mobile.rotate": "Rotate to landscape",
+  "mobile.gestureHint": "Tap to left-click without moving the pointer, drag to move the mouse; two-finger tap to right-click, pinch to zoom",
+  "mobile.orientation": "Screen orientation",
+  "mobile.portrait": "Portrait",
+  "mobile.rotateRight": "Landscape right",
+  "mobile.rotateLeft": "Landscape left",
   "login.noAuthHint": "This installer can't connect to the service. Ask your administrator for the official build.",
   "web.subtitle": "Console in your browser",
   "web.noAccountHint": "The browser console needs no account: the relay is configured when the container starts (NIFE_REMOTE_SERVER), just start and enter the other side's control code.",
   "web.localName": "Web console",
   "web.start": "Start",
+  "common.close": "Close",
   "common.cancel": "Cancel",
   "common.back": "Back",
   "common.delete": "Delete",
@@ -105,6 +136,10 @@ const en: Record<MsgKey, Msg> = {
   "account.hint": "The account lives on the server; only a login token is kept here",
   "account.logout": "Sign out",
   "account.local": "Local account",
+  "account.wechat": "WeChat account",
+  "account.wechatName": "WeChat user",
+  "account.setPassword": "Set a password",
+  "account.setPasswordHint": "This account has no password yet; set one to sign in here with it too",
   "assist.title": "Remote assistance",
   "assist.thisDevice": "This device",
   "assist.allow": "Allow remote assistance",
@@ -147,7 +182,7 @@ const en: Record<MsgKey, Msg> = {
   "device.tool.files": "File transfer",
   "device.tool.watch": "Watch mode",
   "device.tool.terminal": "Terminal",
-  "device.tool.ports": "Port mapping",
+  "device.tool.ports": "Port forwarding",
   "device.quickStart": "Quick start",
   "device.add": "Add",
   "device.soon": "Not built yet (UI draft)",
@@ -294,6 +329,28 @@ const en: Record<MsgKey, Msg> = {
   "files.skip": "Skip",
   "files.replace": "Replace",
   "files.keepBoth": "Keep both",
+  "ports.title": "Port forwarding",
+  "ports.subtitle": "Reach a service on the other computer: open a local port here and point it at theirs.",
+  "ports.remote": "Their port",
+  "ports.local": "Local port",
+  "ports.auto": "Auto",
+  "ports.add": "Add",
+  "ports.address": "Local address",
+  "ports.state": "Status",
+  "ports.conns": "Open",
+  "ports.traffic": "Traffic",
+  "ports.start": "Start",
+  "ports.stop": "Stop",
+  "ports.copy": "Copy address",
+  "ports.copied": "Copied",
+  "ports.empty": "No rules yet",
+  "ports.emptyHint": "Fill in both ports, press Add, then open that address on this computer.",
+  "ports.state.idle": "Stopped",
+  "ports.state.starting": "Connecting",
+  "ports.state.listening": "Forwarding",
+  "ports.state.failed": "Failed",
+  "ports.onlyLoopback": "Listens on 127.0.0.1 only: other computers on the network can't reach it.",
+  "ports.needAccount": "Both devices must be in the same account, and the other one online.",
   "session.noPicture": "The other computer isn't sending any picture",
   "session.noPictureHint": "It may be locked, have no monitor attached, or its capture is failing",
   "session.scale": "Picture size",
@@ -452,6 +509,48 @@ const en: Record<MsgKey, Msg> = {
         return "Wrong password";
       case "no_such_user":
         return "No such account";
+      case "no_password":
+        return "This account signs in with WeChat; no password is needed";
+      case "bad_password":
+        return "Passwords must be 6–128 characters";
+      case "too_many_users":
+        return "This server has reached its account limit";
+      case "too_many_attempts":
+        return "Too many attempts. Try again in a minute";
+      case "qr_not_found":
+      case "qr_expired":
+        return "That mini program code expired or doesn't exist. Refresh it";
+      case "qr_used":
+        return "That mini program code has already been used";
+      case "qr_canceled":
+        return "The sign-in was canceled";
+      case "qr_busy":
+        return "That mini program code is already being confirmed";
+      case "too_many_tickets":
+        return "That was too fast. Try again in a moment";
+      case "bad_code":
+      case "wx_invalid_code":
+        return "The WeChat login code is invalid. Scan again";
+      case "wx_rate_limited":
+        return "Too many WeChat sign-ins. Try again later";
+      case "wx_risky":
+        return "WeChat blocked this sign-in as risky";
+      case "wx_unavailable":
+        return "WeChat is temporarily unavailable. Try again later";
+      case "wx_not_configured":
+        return "WeChat sign-in isn't configured on this server. Contact your administrator";
+      case "wx_mock":
+        return "The server is in local mock mode and can't create a real mini program code";
+      case "wx_code_page_invalid":
+        return "The mini program hasn't published the confirmation page yet. Publish the new version first";
+      case "wx_code_failed":
+        return "Couldn't create the mini program code. Try again later";
+      case "wx_code_unavailable":
+        return "WeChat is temporarily unreachable; can't create the mini program code";
+      case "wx_credentials_invalid":
+        return "The WeChat AppID / AppSecret is invalid. Check the server configuration";
+      case "wx_token_failed":
+        return "Couldn't get a WeChat access_token. Try again later";
       case "name_taken":
         return "That account name is taken";
       case "bad_name":

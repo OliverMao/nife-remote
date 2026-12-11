@@ -14,6 +14,7 @@ import type {
   FsPlace,
   HostStatus,
   OpenSession,
+  PortRule,
   Problem,
   Profile,
   SessionEvent,
@@ -341,6 +342,14 @@ class WebConsole extends ConsoleLink implements Backend {
     }
     return webAccount.info;
   }
+  // 网页版没有账号服务（见 LoginView）：扫码登录只在桌面版提供
+  async accountQrCreate(): Promise<never> {
+    throw new Error("the web console has no accounts");
+  }
+  async accountQrPoll(): Promise<never> {
+    throw new Error("the web console has no accounts");
+  }
+  async accountQrCancel(): Promise<void> {}
   async accountLogout(): Promise<void> {
     webAccount = null;
   }
@@ -354,11 +363,19 @@ class WebConsole extends ConsoleLink implements Backend {
   async accountDevices(): Promise<AccountDevice[]> {
     return [];
   }
-  async accountSaveDevices(): Promise<void> {}
+  async accountAddDevice(): Promise<AccountDevice[]> {
+    return [];
+  }
+  async accountRemoveDevice(): Promise<AccountDevice[]> {
+    return [];
+  }
   async accountHeartbeat(): Promise<void> {}
 
   // 网页版没有设备连接（没有本机被控端），列表来自它自己的登录态
   onAccountDevices(): () => void {
+    return () => {};
+  }
+  onAccountControllers(): () => void {
     return () => {};
   }
 
@@ -371,6 +388,26 @@ class WebConsole extends ConsoleLink implements Backend {
   }
 
   // 网页版没有"设备常连接"（见 src-tauri/src/presence.rs）：文件传输窗口不提供
+  // 端口转发要在本机开一个监听端口：浏览器做不到（没有 socket API），
+  // 所以网页版直接说清楚，不打开一个什么都不能做的窗口
+  async openPortsWindow(): Promise<void> {
+    throw { kind: "failed", detail: "网页版不支持端口转发" };
+  }
+  async portsList(): Promise<PortRule[]> {
+    return [];
+  }
+  async portsAdd(): Promise<PortRule> {
+    throw { kind: "failed", detail: "网页版不支持端口转发" };
+  }
+  async portsStart(): Promise<void> {
+    throw { kind: "failed", detail: "网页版不支持端口转发" };
+  }
+  async portsStop(): Promise<void> {}
+  async portsRemove(): Promise<void> {}
+  onPortsChanged(): () => void {
+    return () => {};
+  }
+
   async peerFsOpen(): Promise<number> {
     throw { kind: "failed", detail: "网页版不支持文件传输" };
   }

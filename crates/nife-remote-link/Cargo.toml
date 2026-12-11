@@ -23,6 +23,8 @@ client = [
     "dep:ring",
     "dep:rustls",
     "dep:serde",
+    # 文件传输的帧里，带路径和参数的那几项用 JSON（文件内容本身是原始字节，不再 base64）
+    "dep:serde_json",
     "dep:sha2",
     "dep:snow",
     "dep:spake2",

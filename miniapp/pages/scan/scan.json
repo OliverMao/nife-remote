@@ -1,0 +1,7 @@
+{
+  "navigationBarTitleText": "确认登录",
+  "usingComponents": {
+    "navbar": "/components/navbar/navbar"
+  },
+  "navigationStyle": "custom"
+}

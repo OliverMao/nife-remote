@@ -87,7 +87,18 @@ pub(crate) async fn run(s: Session) {
         let conn = match conn {
             Ok(c) => c,
             Err(e) => {
-                debug!(session_id, "no direct path this round: {e:#}");
+                // 打不通很常见（对称 NAT、防火墙拦了入站），但第一轮要说清楚试了哪些地址：
+                // 排查"明明在同一个内网为什么还走中转"时，这一行是关键（debug 级在发布版里看不到）
+                if offer.round == 0 {
+                    warn!(
+                        session_id,
+                        round = offer.round,
+                        ?addrs,
+                        "no direct path: {e:#}（被控端的防火墙拦住入站 UDP 是最常见的原因）"
+                    );
+                } else {
+                    debug!(session_id, round = offer.round, "no direct path this round: {e:#}");
+                }
                 continue;
             }
         };

@@ -1,19 +1,23 @@
 // 登录页：没登录的时候整个窗口就是这个页面（不显示左栏和里面的任何功能）。
 //
-// 账号在中转服务器旁边的账号服务里（server/auth）。账号服务地址在打包时用 `NIFE_REMOTE_AUTH` 写进程序，
-// 这里只填账号名和密码；这个版本没配地址时直接说明，不给输入框。
-import { useState, type FormEvent } from "react";
-import { api, toProblem, type Problem } from "../lib/api";
+// 默认是**微信小程序扫码登录**（见 LoginQr / server/auth 的扫码接口）：二维码里是一次性票据，
+// 手机确认后这个窗口轮询到凭证。账号密码保留给已有的密码账号（新用户也可以不用密码）。
+//
+// 账号服务的地址在打包时用 `NIFE_REMOTE_AUTH` 写进程序，界面不显示也改不了；这个版本没配地址时直接说明。
+import { useCallback, useState, type FormEvent } from "react";
+import { api, toProblem, type AccountInfo, type Problem } from "../lib/api";
 import { useT } from "../lib/i18n";
 import { problemText } from "../lib/messages";
 import { store, useStore } from "../lib/store";
 import { refreshAccountDevices } from "../lib/actions";
 import { IconWarn } from "./Icons";
+import { LoginQr } from "./LoginQr";
 import { Logo } from "./Logo";
 
 export function LoginView() {
   const t = useT();
   const app = useStore((s) => s.app);
+  const [tab, setTab] = useState<"qr" | "password">("qr");
   const [mode, setMode] = useState<"login" | "register">("login");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -22,14 +26,18 @@ export function LoginView() {
   // 账号服务是打包时定好的，界面不显示也不改；这个版本没配时（构建漏了）只提示一句话
   const ready = app?.accountReady !== false;
 
+  const signedIn = useCallback((info: AccountInfo) => {
+    store.setAccount(info);
+    void refreshAccountDevices();
+  }, []);
+
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
       const info = mode === "login" ? await api.accountLogin(name, password) : await api.accountRegister(name, password);
-      store.setAccount(info);
-      void refreshAccountDevices();
+      signedIn(info);
     } catch (err) {
       setError(toProblem(err));
       setBusy(false);
@@ -78,50 +86,77 @@ export function LoginView() {
           <>
             <div className="login-tabs" role="tablist">
               <button
-                className={mode === "login" ? "on" : ""}
-                onClick={() => (setMode("login"), setError(null))}
+                className={tab === "qr" ? "on" : ""}
+                role="tab"
+                aria-selected={tab === "qr"}
+                onClick={() => (setTab("qr"), setError(null))}
                 disabled={busy}
               >
-                {t("account.login")}
+                {t("login.qr")}
               </button>
               <button
-                className={mode === "register" ? "on" : ""}
-                onClick={() => (setMode("register"), setError(null))}
+                className={tab === "password" ? "on" : ""}
+                role="tab"
+                aria-selected={tab === "password"}
+                onClick={() => (setTab("password"), setError(null))}
                 disabled={busy}
               >
-                {t("account.register")}
+                {t("login.password")}
               </button>
             </div>
 
-            <form className="login-form" onSubmit={submit}>
-              <input
-                className="login-input"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder={t("account.name")}
-                aria-label={t("account.name")}
-                autoFocus
-                disabled={busy}
-              />
-              <input
-                className="login-input"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t("account.password")}
-                aria-label={t("account.password")}
-                disabled={busy}
-              />
-              <button className="login-btn" type="submit" disabled={busy || !name.trim() || password.length < 6}>
-                {t(mode === "login" ? "account.login" : "account.register")}
-              </button>
-              {error && (
-                <div className="error-box left" role="alert">
-                  <IconWarn size={15} />
-                  <span>{problemText(error)}</span>
+            {tab === "qr" ? (
+              <LoginQr onSignedIn={signedIn} />
+            ) : (
+              <>
+                <div className="login-tabs sub" role="tablist">
+                  <button
+                    className={mode === "login" ? "on" : ""}
+                    onClick={() => (setMode("login"), setError(null))}
+                    disabled={busy}
+                  >
+                    {t("account.login")}
+                  </button>
+                  <button
+                    className={mode === "register" ? "on" : ""}
+                    onClick={() => (setMode("register"), setError(null))}
+                    disabled={busy}
+                  >
+                    {t("account.register")}
+                  </button>
                 </div>
-              )}
-            </form>
+
+                <form className="login-form" onSubmit={submit}>
+                  <input
+                    className="login-input"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={t("account.name")}
+                    aria-label={t("account.name")}
+                    autoFocus
+                    disabled={busy}
+                  />
+                  <input
+                    className="login-input"
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={t("account.password")}
+                    aria-label={t("account.password")}
+                    disabled={busy}
+                  />
+                  <button className="login-btn" type="submit" disabled={busy || !name.trim() || password.length < 6}>
+                    {t(mode === "login" ? "account.login" : "account.register")}
+                  </button>
+                  {error && (
+                    <div className="error-box left" role="alert">
+                      <IconWarn size={15} />
+                      <span>{problemText(error)}</span>
+                    </div>
+                  )}
+                </form>
+              </>
+            )}
           </>
         ) : (
           <p className="login-hint">{t("login.noAuthHint")}</p>

@@ -153,14 +153,12 @@ export async function registerSelfWithAccount(): Promise<void> {
   try {
     // 自己的控制台公钥也登记上去：同账号的其它设备凭它认本机，不用输配对码
     const key = await api.controllerPublicKey().catch(() => "");
-    const list = await api.accountDevices();
-    const before = list.find((d) => d.code === self)?.key ?? "";
-    if (account.devices?.includes(self) && (!key || before === key)) return;
-    const next: AccountDevice[] = list.some((d) => d.code === self)
-      ? list.map((d) => (d.code === self && key ? { ...d, code: self, key } : d))
-      : [...list, { code: self, key, online: true, name: "", os: "" }];
-    await api.accountSaveDevices(next);
-    store.setAccount(applyAccountDevices(account, next));
+    // 公钥没变就不用再报一次
+    if (account.deviceKeys?.[self] && (!key || account.deviceKeys[self] === key)) return;
+    // 只登记这一台。以前是"读全量 → 本地改 → 写全量"：
+    // 两台设备同时这么干，后写的那台会把先写的刚登记的设备连公钥带名字一并冲掉
+    const list = await api.accountAddDevice(self, key);
+    store.setAccount(applyAccountDevices(store.get().account ?? account, list));
   } catch (e) {
     console.warn("can't register this computer on the account", e);
   } finally {
@@ -182,13 +180,24 @@ export async function heartbeatToAccount(): Promise<void> {
 
 /** 账号设备列表 → store 里的 account（控制码给界面，公钥用来免配对） */
 export function applyAccountDevices(account: AccountInfo, list: AccountDevice[]): AccountInfo {
+  const old = account.deviceInfo ?? {};
   return {
     ...account,
     devices: list.map((d) => d.code),
     deviceKeys: Object.fromEntries(list.filter((d) => d.key).map((d) => [d.code, d.key])),
     // 在线状态和名字都由账号服务维护（设备连上账号服务就报到）：不依赖"本机有没有连过它"
     deviceOnline: Object.fromEntries(list.map((d) => [d.code, !!d.online])),
-    deviceInfo: Object.fromEntries(list.map((d) => [d.code, { name: d.name ?? "", os: d.os ?? "" }])),
+    // 名字 / 系统：服务端没给（老版本账号服务）就保留上一次的，
+    // 不要用一个空字符串把已经显示出来的名字抹成"未命名设备"
+    deviceInfo: Object.fromEntries(
+      list.map((d) => [
+        d.code,
+        {
+          name: d.name?.trim() || old[d.code]?.name || "",
+          os: d.os?.trim() || old[d.code]?.os || "",
+        },
+      ]),
+    ),
   };
 }
 
@@ -215,9 +224,12 @@ export async function trustAccountSiblings(): Promise<void> {
   const account = st.account;
   const self = st.host?.code ? String(st.host.code) : null;
   if (!account) return;
-  const keys = Object.entries(account.deviceKeys ?? {})
-    .filter(([code, key]) => code !== self && key)
-    .map(([, key]) => key);
+  const keys = [
+    ...Object.entries(account.deviceKeys ?? {})
+      .filter(([code, key]) => code !== self && key)
+      .map(([, key]) => key),
+    ...(account.controllers ?? []),
+  ];
   try {
     await api.trustControllers(keys);
   } catch (e) {
@@ -233,9 +245,10 @@ export async function removeAccountDevice(code: string): Promise<void> {
   const account = store.get().account;
   if (!account) return;
   try {
-    const list = (await api.accountDevices()).filter((d) => d.code !== code);
-    store.setAccount(applyAccountDevices(account, list));
-    await api.accountSaveDevices(list);
+    // 只移除这一台：以前是拉全量、本地过滤、再整表写回，
+    // 中间别的设备登记了新设备的话就会被这份旧列表抹掉
+    const list = await api.accountRemoveDevice(code);
+    store.setAccount(applyAccountDevices(store.get().account ?? account, list));
     void trustAccountSiblings();
   } catch (e) {
     console.warn("can't remove the device from the account", e);

@@ -11,14 +11,14 @@ use std::time::Duration;
 
 use nife_remote_link::LinkConfig;
 use axum::Router;
-use axum::extract::{ConnectInfo, Request};
+use axum::extract::{ConnectInfo, Request, State};
 use axum::http::HeaderValue;
 use axum::http::header::{
-    CACHE_CONTROL, CONTENT_SECURITY_POLICY, REFERRER_POLICY, X_CONTENT_TYPE_OPTIONS,
-    X_FRAME_OPTIONS,
+    CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY,
+    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use hyper::body::Incoming;
 use hyper_util::rt::{TokioIo, TokioTimer};
@@ -32,10 +32,13 @@ use tracing::{debug, warn};
 
 use crate::auth::{self, Auth};
 use crate::console;
+use nife_remote_link::secure;
 
 pub struct App {
     pub link: Arc<LinkConfig>,
     pub auth: Option<Auth>,
+    /// 手机控制的启动链接（`/launch`）；没配共享密钥时为 `None`
+    pub launch: Option<crate::launch::Launcher>,
     /// 网页控制台的身份（端到端加密，见 [`crate::identity`]）：所有标签页共用，配对过的电脑靠它认出这个控制台
     pub identity: nife_remote_link::secure::Identity,
 }
@@ -55,10 +58,23 @@ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(10);
 pub fn router(app: Arc<App>, root: &Path) -> Router {
     Router::new()
         .route("/ws", get(console::upgrade))
+        .route("/launch", get(crate::launch::open))
+        .route("/controller-key", get(controller_key))
         .fallback_service(ServeDir::new(root))
         .layer(middleware::from_fn_with_state(app.clone(), auth::check))
         .layer(middleware::from_fn(headers))
         .with_state(app)
+}
+
+/// 网页控制台的控制端公钥（公开信息）：账号服务在发手机启动链接前读取它，
+/// 登记到账号里，让同账号的桌面被控端自动信任这个网页控制台。
+async fn controller_key(State(app): State<Arc<App>>) -> Response {
+    let body = format!("{{\"key\":\"{}\"}}", secure::hex(app.identity.public()));
+    (
+        [(CONTENT_TYPE, HeaderValue::from_static("application/json"))],
+        body,
+    )
+        .into_response()
 }
 
 async fn headers(req: Request, next: Next) -> Response {

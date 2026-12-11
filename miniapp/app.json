@@ -1,0 +1,17 @@
+{
+  "pages": [
+    "pages/login/login",
+    "pages/scan/scan",
+    "pages/home/home",
+    "pages/control/control"
+  ],
+  "window": {
+    "navigationBarTitleText": "Nife Remote",
+    "navigationBarBackgroundColor": "#16161c",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#f7f8fa",
+    "backgroundTextStyle": "dark"
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json"
+}

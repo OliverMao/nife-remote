@@ -48,8 +48,11 @@ pub(crate) fn fingerprint(der: &[u8]) -> [u8; 32] {
     Sha256::digest(der).into()
 }
 
-/// 本端直连用的证书（每条服务器连接、每个控制端会话生成一张，不保存）
-pub(crate) struct Cert {
+/// 本端直连用的证书（每条服务器连接、每个控制端会话生成一张，不保存）。
+///
+/// 会话直连和文件传输（[`crate::filelink`]）共用：两边都是"临时证书 + 指纹互认"，
+/// 指纹走各自的加密通道交换。所以对客户端是公开的（客户端要生成、要拿指纹）
+pub struct Cert {
     der: CertificateDer<'static>,
     key: PrivatePkcs8KeyDer<'static>,
     pub fingerprint: [u8; 32],

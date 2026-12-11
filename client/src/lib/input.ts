@@ -44,6 +44,8 @@ export function isLockShortcut(e: KeyboardEvent): boolean {
 
 type Lockable = HTMLElement & { requestPointerLock(options?: { unadjustedMovement?: boolean }): Promise<void> | void };
 
+const clamp01 = (n: number) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
+
 export class RemoteInput {
   private canvas: HTMLCanvasElement;
   private send: (events: InputEvent[]) => void;
@@ -181,6 +183,36 @@ export class RemoteInput {
   }
 
   // ───────────────────────── 相对移动 / 锁定 ─────────────────────────
+
+  // ───────────────────────── 手机手势层 ─────────────────────────
+  // 手机没有真正的 Pointer Lock / 鼠标事件：手势层算好远程坐标后直接走这里。
+  // 这些方法不参与 `buttons` 的 PointerEvent 状态机，只发显式事件。
+
+  mobileMove(x: number, y: number) {
+    this.enqueue([{ type: "mouseMove", x: clamp01(x), y: clamp01(y) }], false);
+  }
+
+  mobileButton(button: MouseButton, down: boolean) {
+    this.enqueue([{ type: "mouseButton", button, down }], true);
+  }
+
+  mobileClick(button: MouseButton, x: number, y: number) {
+    this.enqueue(
+      [
+        { type: "mouseMove", x: clamp01(x), y: clamp01(y) },
+        { type: "mouseButton", button, down: true },
+        { type: "mouseButton", button, down: false },
+      ],
+      true,
+    );
+  }
+
+  mobileWheel(dx: number, dy: number) {
+    const clamp = (n: number) => Math.max(-32000, Math.min(32000, Math.round(n)));
+    const x = clamp(dx);
+    const y = clamp(dy);
+    if (x || y) this.enqueue([{ type: "wheel", dx: x, dy: y }], true);
+  }
 
   /** 被控端的光标隐藏 / 出现了 */
   setRemoteCursorHidden(hidden: boolean) {

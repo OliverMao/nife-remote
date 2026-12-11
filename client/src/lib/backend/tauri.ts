@@ -16,7 +16,10 @@ import type {
   HostStatus,
   OpenSession,
   OpenSessionState,
+  PortRule,
   Profile,
+  QrPoll,
+  QrTicket,
   SavedDevice,
   WindowFrame,
 } from "../api";
@@ -24,9 +27,12 @@ import { ConsoleLink } from "../console";
 import type { Lang } from "../i18n";
 import type { SessionTarget } from "../session-window";
 
-/** 把异步注册的监听变成同步返回的取消函数 */
+/** 把异步注册的监听变成同步返回的取消函数（注册失败时没什么可取消的） */
 function unlistenLater(p: Promise<UnlistenFn>): () => void {
-  return () => void p.then((f) => f());
+  return () => void p.then(
+    (f) => f(),
+    () => {},
+  );
 }
 
 function windowFrame(): WindowFrame {
@@ -140,6 +146,15 @@ class DesktopConsole extends ConsoleLink implements Backend {
   accountLogin(name: string, password: string) {
     return invoke<AccountInfo>("account_login", { name, password });
   }
+  accountQrCreate() {
+    return invoke<QrTicket>("account_qr_create");
+  }
+  accountQrPoll(ticket: string) {
+    return invoke<QrPoll>("account_qr_poll", { ticket });
+  }
+  accountQrCancel(ticket: string) {
+    return invoke<void>("account_qr_cancel", { ticket });
+  }
   accountLogout() {
     return invoke<void>("account_logout");
   }
@@ -149,8 +164,11 @@ class DesktopConsole extends ConsoleLink implements Backend {
   accountDevices() {
     return invoke<AccountDevice[]>("account_devices");
   }
-  accountSaveDevices(devices: AccountDevice[]) {
-    return invoke<void>("account_save_devices", { devices });
+  accountAddDevice(code: string, key: string) {
+    return invoke<AccountDevice[]>("account_add_device", { code, key });
+  }
+  accountRemoveDevice(code: string) {
+    return invoke<AccountDevice[]>("account_remove_device", { code });
   }
   accountHeartbeat(code: string) {
     return invoke<void>("account_heartbeat", { code });
@@ -158,6 +176,11 @@ class DesktopConsole extends ConsoleLink implements Backend {
 
   onAccountDevices(cb: (devices: AccountDevice[]) => void) {
     return unlistenLater(listen<{ devices: AccountDevice[] }>("account-devices", (e) => cb(e.payload.devices ?? [])));
+  }
+  onAccountControllers(cb: (controllers: string[]) => void) {
+    return unlistenLater(
+      listen<{ controllers: string[] }>("account-controllers", (e) => cb(e.payload.controllers ?? [])),
+    );
   }
 
   openFilesWindow(target: { code: string; name: string }) {
@@ -176,6 +199,29 @@ class DesktopConsole extends ConsoleLink implements Backend {
   }
   onFsPeer(cb: (m: FsPeerMessage) => void) {
     return unlistenLater(listen<FsPeerMessage>("fs-peer", (e) => cb(e.payload)));
+  }
+
+  // 端口转发：规则和监听都在 Rust 里跑（见 src-tauri/src/ports.rs），这里只是它的窗口
+  openPortsWindow(target: { code: string; name: string }) {
+    return invoke<void>("ports_open", { code: target.code, name: target.name });
+  }
+  portsList() {
+    return invoke<PortRule[]>("ports_list");
+  }
+  portsAdd(target: { code: string; name: string; remote: number; local: number }) {
+    return invoke<PortRule>("ports_add", target);
+  }
+  portsStart(id: number) {
+    return invoke<void>("ports_start", { id });
+  }
+  portsStop(id: number) {
+    return invoke<void>("ports_stop", { id });
+  }
+  portsRemove(id: number) {
+    return invoke<void>("ports_remove", { id });
+  }
+  onPortsChanged(cb: (list: PortRule[]) => void) {
+    return unlistenLater(listen<PortRule[]>("ports-changed", (e) => cb(e.payload)));
   }
 
   localRoots() {

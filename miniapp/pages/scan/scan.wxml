@@ -1,0 +1,39 @@
+<view class="screen">
+  <navbar title="Nife Remote" subtitle="确认登录" />
+
+  <view class="page">
+    <view class="card">
+      <text wx:if="{{loading}}" class="lead">正在连接电脑…</text>
+
+      <block wx:elif="{{error}}">
+        <text class="lead">无法确认登录</text>
+        <text class="error">{{error}}</text>
+        <button class="ghost" bindtap="goHome">回到小程序</button>
+      </block>
+
+      <block wx:elif="{{done}}">
+        <text class="lead">登录成功</text>
+        <text class="muted small">电脑已经登录，正在打开设备列表…</text>
+      </block>
+
+      <block wx:elif="{{canceled}}">
+        <text class="lead">已取消</text>
+        <text class="muted small">电脑不会登录。你可以回到电脑刷新小程序码后重试。</text>
+        <button class="ghost" bindtap="goHome">回到小程序</button>
+      </block>
+
+      <block wx:else>
+        <text class="lead">确认登录电脑</text>
+        <view class="confirm-box">
+          <text class="muted small">确认在</text>
+          <text class="client">{{client || '这台电脑'}}</text>
+          <text class="muted small">上登录这个微信账号？</text>
+        </view>
+        <button class="primary" bindtap="confirm" loading="{{busy}}" disabled="{{busy}}">确认登录</button>
+        <button class="ghost" bindtap="cancel" disabled="{{busy}}">取消</button>
+      </block>
+    </view>
+
+    <text class="foot">{{baseUrl}}</text>
+  </view>
+</view>

@@ -15,6 +15,8 @@
 //! * `NIFE_REMOTE_NAME`            被控端托盘里显示的控制端名称，默认 `Nife Remote Web`
 //! * `NIFE_REMOTE_WEB_LISTEN`      监听地址（TCP），默认 `0.0.0.0:8080`。同一个端口同时支持 HTTP 和 HTTPS
 //! * `NIFE_REMOTE_WEB_PASSWORD`    访问密码（浏览器弹出登录框，用户名随意）；不设置则不需要密码
+//! * `NIFE_REMOTE_LAUNCH_SECRET`   手机控制启动链接的共享密钥（和账号服务的 `NIFE_REMOTE_LAUNCH_SECRET` 一致）；
+//!   不设置则 `/launch` 不可用，只能用账号服务直接给的 `?session=` 链接
 //! * `NIFE_REMOTE_WEB_CERT` / `NIFE_REMOTE_WEB_KEY`
 //!   HTTPS 证书和私钥（PEM）。文件不存在时生成一张自签名证书写到这里；不设置则每次启动临时生成
 //! * `NIFE_REMOTE_WEB_CERT_NAMES`  自动生成证书时写入的域名 / IP，逗号分隔，默认 `localhost`
@@ -26,6 +28,7 @@ mod auth;
 mod console;
 mod http;
 mod identity;
+mod launch;
 mod tls;
 mod trust;
 
@@ -113,9 +116,18 @@ async fn main() -> Result<()> {
         env("NIFE_REMOTE_WEB_CERT")
             .and_then(|c| Some(Path::new(&c).parent()?.join("controller-key.txt")))
     });
+    let launch_secret = env("NIFE_REMOTE_LAUNCH_SECRET").map(|s| s.trim().to_string());
+    if launch_secret.is_none() {
+        info!(
+            "NIFE_REMOTE_LAUNCH_SECRET is not set: /launch (mobile control links from the account service) is disabled"
+        );
+    } else if launch_secret.as_ref().is_some_and(|s| s.len() < 16) {
+        warn!("NIFE_REMOTE_LAUNCH_SECRET is very short; use a long random string shared with the account service");
+    }
     let app = Arc::new(http::App {
         link: Arc::new(link),
         auth: password.map(auth::Auth::new),
+        launch: launch_secret.map(launch::Launcher::new),
         identity: identity::load(identity_file.as_deref()),
     });
     let router = http::router(app.clone(), &root);

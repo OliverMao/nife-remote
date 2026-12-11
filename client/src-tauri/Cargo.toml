@@ -1,7 +1,7 @@
 [package]
 name = "nife-remote"
 description = "Nife Remote remote desktop client (controller and host in one program)"
-version = "0.0.2"
+version = "0.0.4"
 edition = "2024"
 license = "MIT"
 default-run = "nife-remote"
@@ -95,11 +95,33 @@ opt-level = 3
 # 代价：体积大概 +2~5%，运行时性能差几个百分点（软件编码这种热循环仍在 opt-level 3）。
 lto = false
 codegen-units = 256
-# 改了代码之后只重编变的那几个 CGU，不用整个 crate 重来
-incremental = true
+# release 不开增量：target/release/incremental 会为每个依赖额外存一份中间产物，
+# 539 个依赖叠起来是几个 G，而且只增不减。关掉之后改一次代码要重编本 crate 的 256 个 CGU，
+# 但多核并行下几十秒完事，依赖部分仍然复用。确实需要极致迭代速度时把下面那行打开。
+incremental = false
+# incremental = true
 panic = "abort"
 strip = true
 
-# 开发模式下也优化编解码相关依赖，否则软件编码会很慢
-[profile.dev.package."*"]
+[profile.dev]
+# 只保留行号级调试信息，不生成完整调试信息。
+# MSVC 下完整调试信息是每个依赖一个 .pdb，539 个依赖能堆出十几个 G；
+# 改完之后 panic / backtrace 仍然带文件名和行号，只是不能在依赖内部单步。
+# 偶尔需要完整调试信息时临时用：CARGO_PROFILE_DEV_DEBUG=2 cargo build
+debug = "line-tables-only"
+
+# 开发模式下也只优化编码热路径上的这几个包，否则软件编码会很慢。
+# 原来是 [profile.dev.package."*"]：539 个依赖全按 -O3 编，
+# 中间产物体积和编译时间被整体放大，而其中只有这几个是每帧都跑的。
+# （openh264 / opus 的 C 代码由 cc、cmake 自己决定优化级别，这里只管它们自己的 Rust 部分。）
+[profile.dev.package.yuvutils-rs]
+opt-level = 3
+
+[profile.dev.package.fast_image_resize]
+opt-level = 3
+
+[profile.dev.package.openh264-sys2]
+opt-level = 3
+
+[profile.dev.package.opus]
 opt-level = 3

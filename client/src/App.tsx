@@ -7,6 +7,7 @@ import { supportedDecoders } from "./lib/codec";
 import { setLang, useLang } from "./lib/i18n";
 import { markPlatform } from "./lib/platform";
 import { filesTarget } from "./lib/files-window";
+import { portsTarget } from "./lib/ports-window";
 import { sessionTarget } from "./lib/session-window";
 import { store, useStore } from "./lib/store";
 import { Sidebar } from "./components/Sidebar";
@@ -16,12 +17,14 @@ import { HostView } from "./components/HostView";
 import { LoginView } from "./components/LoginView";
 import { SessionWindow } from "./components/SessionWindow";
 import { FileTransfer } from "./components/FileTransfer";
+import { PortForward } from "./components/PortForward";
 
 markPlatform();
 
 /** 这个窗口是不是一台电脑的远程窗口（见 lib/session-window.ts） */
 const REMOTE = sessionTarget();
 const FILES = filesTarget();
+const PORTS = portsTarget();
 
 export function App() {
   // 语言切换时整个界面重新渲染
@@ -31,6 +34,7 @@ export function App() {
   if (unsupported) return <WebUnsupported reason={unsupported} />;
   // 远程窗口：整个窗口就是远程画面（没有左栏、没有标题栏）
   if (FILES) return <FileTransfer target={FILES} />;
+  if (PORTS) return <PortForward target={PORTS} />;
   if (REMOTE) return <SessionWindow target={REMOTE} />;
   return <Console />;
 }
@@ -81,6 +85,13 @@ function Console() {
     const unDevices = api.onAccountDevices((list) => {
       const account = store.get().account;
       if (account) store.setAccount(applyAccountDevices(account, list));
+    });
+    // 账号服务推来的额外受信控制端（网页控制台 / 手机页）：交给本机被控端，首次连接也不用配对码
+    const unControllers = api.onAccountControllers((list) => {
+      const account = store.get().account;
+      if (account) store.setAccount({ ...account, controllers: list });
+      const keys = [...Object.values(account?.deviceKeys ?? {}), ...list].filter(Boolean);
+      if (keys.length) void api.trustControllers([...new Set(keys)]).catch(() => {});
     });
     // 我的设备：每 30 秒自动刷新一次，窗口切回前台也刷新（别的地方改了配置能跟上）
     const devicesTimer = window.setInterval(() => void refreshDevices(), 30_000);
@@ -136,6 +147,7 @@ function Console() {
     return () => {
       unStatus();
       unDevices();
+      unControllers();
       window.clearInterval(devicesTimer);
       window.removeEventListener("focus", onFocus);
       unHost();

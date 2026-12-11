@@ -12,6 +12,7 @@ import { IconChevron, IconExpand, IconPower, IconShrink } from "./Icons";
 import { Popover } from "./Popover";
 import { QualityPanelBody } from "./QualityPanel";
 import { openFileTransfer } from "./FileTransfer";
+import { openPortForward } from "./PortForward";
 
 /** 浏览器 / 网页版里发不了的组合键（系统操作在手机上有单独的一组，见 s.hostActions） */
 type Combo = { label: MsgKey; keys: string[] };
@@ -38,11 +39,14 @@ export function ControlCenter({
   onClose,
   onToast,
   onFullscreen,
+  mobile = false,
 }: {
   s: RemoteSession;
   onClose: () => void;
   onToast: (msg: string) => void;
   onFullscreen: () => void;
+  /** 手机 web-view：不显示文件传输 / 端口转发（这两个功能只在桌面 / 网页控制台里提供） */
+  mobile?: boolean;
 }) {
   const t = useT();
   useSession(s);
@@ -198,19 +202,41 @@ export function ControlCenter({
               </div>
             </div>
 
-            {/* 文件传输：另开一个窗口（左边本机、右边对方），见 components/FileTransfer.tsx。
-                走账号服务转发，不依赖这条会话（对方不在你的账号里时窗口里会说明） */}
-            <button
-              className="cc-row"
-              onClick={() =>
-                pick(() => void openFileTransfer(s.code, s.hostName).catch((e: unknown) => onToast(errorText(e))))
-              }
-            >
-              <span className="cc-label">{t("files.title")}</span>
-              <span className="cc-value">
-                <IconChevron size={14} />
-              </span>
-            </button>
+            {/* 文件传输 / 端口转发：只在桌面 / 网页控制台里提供；手机控制页没有这两项。 */}
+            {!mobile && (
+              <>
+                {/* 文件传输：另开一个窗口（左边本机、右边对方），见 components/FileTransfer.tsx。
+                    走账号服务转发，不依赖这条会话（对方不在你的账号里时窗口里会说明） */}
+                <button
+                  className="cc-row"
+                  onClick={() =>
+                    pick(() =>
+                      void openFileTransfer(s.code, s.hostName).catch((e: unknown) => onToast(errorText(e))),
+                    )
+                  }
+                >
+                  <span className="cc-label">{t("files.title")}</span>
+                  <span className="cc-value">
+                    <IconChevron size={14} />
+                  </span>
+                </button>
+
+                {/* 端口转发：也是另开一个窗口，规则在 Rust 里跑（见 components/PortForward.tsx） */}
+                <button
+                  className="cc-row"
+                  onClick={() =>
+                    pick(() =>
+                      void openPortForward(s.code, s.hostName).catch((e: unknown) => onToast(errorText(e))),
+                    )
+                  }
+                >
+                  <span className="cc-label">{t("ports.title")}</span>
+                  <span className="cc-value">
+                    <IconChevron size={14} />
+                  </span>
+                </button>
+              </>
+            )}
 
             <button className="cc-row" onClick={() => setPage("keys")}>
               <span className="cc-label">{t("session.shortcuts")}</span>

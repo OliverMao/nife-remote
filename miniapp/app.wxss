@@ -1,0 +1,250 @@
+page {
+  --brand: #6d4ae0;
+  --text: #16161c;
+  --text-2: #5f6069;
+  --text-3: #9a9ba6;
+  --edge: #e8e9ef;
+  --line: #eef0f4;
+  --bg: #f7f8fa;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 30rpx;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  min-height: 100vh;
+  box-sizing: border-box;
+  padding: 32rpx 28rpx 48rpx;
+  display: flex;
+  flex-direction: column;
+  gap: 24rpx;
+}
+
+.card {
+  background: #fff;
+  border: 1rpx solid var(--edge);
+  border-radius: 24rpx;
+  padding: 32rpx;
+  box-sizing: border-box;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+  padding: 24rpx 8rpx;
+}
+.logo {
+  width: 88rpx;
+  height: 88rpx;
+  border-radius: 24rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--brand);
+  color: #fff;
+  font-size: 44rpx;
+  font-weight: 700;
+}
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.title {
+  font-size: 40rpx;
+  font-weight: 700;
+  letter-spacing: -0.5rpx;
+}
+.sub {
+  font-size: 25rpx;
+  color: var(--text-3);
+}
+
+.primary,
+.ghost {
+  margin-top: 24rpx;
+  height: 92rpx;
+  line-height: 92rpx;
+  border-radius: 16rpx;
+  font-size: 32rpx;
+  font-weight: 600;
+  padding: 0 24rpx;
+}
+.primary {
+  background: var(--brand);
+  color: #fff;
+}
+.primary[disabled] {
+  opacity: 0.55;
+  background: var(--brand);
+  color: #fff;
+}
+.ghost {
+  margin-top: 8rpx;
+  background: #fff;
+  color: var(--text-2);
+  border: 1rpx solid var(--edge);
+}
+.ghost::after,
+.primary::after {
+  border: none;
+}
+
+.muted {
+  color: var(--text-3);
+}
+.small {
+  font-size: 25rpx;
+}
+.center {
+  text-align: center;
+}
+.error {
+  display: block;
+  margin-top: 20rpx;
+  color: #c03434;
+  font-size: 26rpx;
+  line-height: 1.5;
+}
+.foot {
+  margin-top: auto;
+  text-align: center;
+  font-size: 22rpx;
+  color: var(--text-3);
+  word-break: break-all;
+}
+
+.hero {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.hero-top {
+  display: flex;
+  align-items: center;
+  gap: 20rpx;
+}
+.avatar {
+  width: 84rpx;
+  height: 84rpx;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #f0ecff;
+  color: var(--brand);
+  font-size: 34rpx;
+  font-weight: 700;
+}
+.hero-name {
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+  flex: 1;
+  min-width: 0;
+}
+.hero-name .name {
+  font-size: 34rpx;
+  font-weight: 600;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8rpx 4rpx 0;
+}
+.section-title {
+  font-size: 30rpx;
+  font-weight: 600;
+}
+.device-hint {
+  margin-top: -12rpx;
+  padding: 0 4rpx;
+}
+.device-go {
+  flex: none;
+  color: var(--brand);
+  font-size: 25rpx;
+  font-weight: 500;
+  padding-left: 6rpx;
+}
+.link {
+  color: var(--brand);
+  font-size: 27rpx;
+  padding: 8rpx 4rpx;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.device {
+  display: flex;
+  align-items: center;
+  gap: 18rpx;
+  background: #fff;
+  border: 1rpx solid var(--edge);
+  border-radius: 20rpx;
+  padding: 24rpx 26rpx;
+}
+.dot {
+  width: 16rpx;
+  height: 16rpx;
+  border-radius: 50%;
+  background: #cfd2db;
+  flex: none;
+}
+.dot.on {
+  background: #26a96c;
+}
+.device-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6rpx;
+}
+.device-name {
+  font-size: 30rpx;
+  font-weight: 500;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.badge {
+  flex: none;
+  font-size: 22rpx;
+  color: var(--text-3);
+  background: #f3f4f8;
+  border-radius: 999rpx;
+  padding: 6rpx 16rpx;
+}
+.badge.on {
+  color: #1d8a55;
+  background: #e9f8f0;
+}
+.empty {
+  padding: 64rpx 24rpx;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 27rpx;
+  background: #fff;
+  border: 1rpx dashed var(--edge);
+  border-radius: 20rpx;
+}
+
+/* 自定义导航栏的页面外壳：navbar 固定高度，内容填满剩余高度 */
+.screen {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.screen > .page {
+  flex: 1;
+  min-height: 0;
+}

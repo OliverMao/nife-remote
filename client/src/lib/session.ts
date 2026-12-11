@@ -19,6 +19,7 @@ import {
   type Command,
   type DisplayInfo,
   type InputEvent,
+  type MouseButton,
   type Problem,
   type QualitySettings,
   type ResumeToken,
@@ -730,7 +731,8 @@ export class RemoteSession {
     }
     const display = this.displays[this.currentDisplay];
     const srcWidth = display?.width || this.frame.w;
-    const cssWidth = this.canvas.getBoundingClientRect().width || this.frame.w;
+    // 布局宽度（不受伪横屏 rotate 影响）
+    const cssWidth = this.canvas.offsetWidth || this.frame.w;
     // 远端物理像素 → 本地 CSS 像素；限制在 Chromium 支持的 128px 以内
     let scale = cssWidth / srcWidth;
     scale = Math.min(Math.max(scale, 0.35), 2, 128 / Math.max(c.w, c.h));
@@ -805,8 +807,11 @@ export class RemoteSession {
     if (!host) return;
     const { w: fw, h: fh } = this.frame;
     const dpr = devicePixelRatio || 1;
-    const r = host.getBoundingClientRect();
-    if (r.width > 0 && r.height > 0) this.viewport = { w: Math.floor(r.width * dpr), h: Math.floor(r.height * dpr) };
+    // 用布局尺寸而不是 getBoundingClientRect：手机伪横屏时 host 被 CSS rotate 了，
+    // getBoundingClientRect 会返回轴对齐后的物理尺寸，宽高会算反。
+    const rw = host.clientWidth || host.offsetWidth;
+    const rh = host.clientHeight || host.offsetHeight;
+    if (rw > 0 && rh > 0) this.viewport = { w: Math.floor(rw * dpr), h: Math.floor(rh * dpr) };
     // 画面的显示区域（设备像素；原始大小显示时不按窗口缩放），画面的显示大小，以及是否 1:1
     const area = this.nativeScale ? null : this.viewport;
     let size = { w: fw, h: fh, exact: true };
@@ -1085,6 +1090,12 @@ export class RemoteSession {
     this.input.toggleLock();
     this.focus();
   }
+
+  // 手机手势层：手势组件算好远程坐标后调用这些方法，不经过桌面版的 PointerEvent。
+  mobileMove(x: number, y: number) { this.input.mobileMove(x, y); }
+  mobileButton(button: MouseButton, down: boolean) { this.input.mobileButton(button, down); }
+  mobileClick(button: MouseButton, x: number, y: number) { this.input.mobileClick(button, x, y); }
+  mobileWheel(dx: number, dy: number) { this.input.mobileWheel(dx, dy); }
 
   focus() { this.input.focus(); }
   private releaseAll() { this.input.releaseAll(); }

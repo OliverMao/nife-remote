@@ -14,12 +14,19 @@
       "hash": "…",
       "rounds": 200000,
       "createdAt": 1731000000,
-      "devices": ["260778"]
+      "devices": ["260778"],
+      "openid": "o…",
+      "unionid": "u…",
+      "nickname": "微信昵称"
     }
   ],
   "tokens": [{ "token": "…", "userId": "u1a2b3c4", "createdAt": 1731000000, "expiresAt": 1733000000 }]
 }
 ```
+
+微信扫码创建的账号 `salt` / `hash` / `rounds` 是空的（没有密码）：登录只认 openid。
+同一个 openid（同一个微信用户）扫码永远回到同一个账号，账号下的设备也就绑在这个微信身份上。
+密码账号的 `openid` 为空，两者可以共存（微信账号以后也可以在 `/auth/password` 设置一个密码）。
 
 为什么是 JSON 而不是数据库：账号量很小（一台服务器几十到几千个），一次读写整个文件足够快，
 备份就是 `cp accounts.json`。写文件是原子的（写 `accounts.json.tmp` → `os.replace`），进程被杀不会留下半个文件。
@@ -64,10 +71,21 @@ class User:
     devices: list[str] = field(default_factory=list)
     # 每台设备的控制台端到端公钥（64 位十六进制）：登录同一个账号的设备用它互相认，不用输配对码
     device_keys: dict[str, str] = field(default_factory=dict)
+    # 额外的受信控制端公钥（网页控制台 / 手机页）：它们不是设备，但同账号也应该免配对
+    controllers: list[str] = field(default_factory=list)
     # 每台设备最后一次心跳的时刻（控制码 -> Unix 秒）：HTTP 心跳的在线状态用它（见 ONLINE_TTL）
     device_seen: dict[str, int] = field(default_factory=dict)
-    # 每台设备的说明（控制码 -> {name, os}）：界面列表里显示，随设备 WebSocket 报到更新
+    # 每台设备的说明（控制码 -> {name, os}）：界面列表里显示，随设备 WebSocket 报到或 HTTP 心跳更新
     device_info: dict[str, dict[str, str]] = field(default_factory=dict)
+    # 微信身份：openid 是账号的唯一依据（一个 openid 一个账号）；密码账号为空
+    openid: str = ""
+    unionid: str = ""
+    # 微信昵称（只用于显示，不参与登录）
+    nickname: str = ""
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.hash)
 
     def to_json(self) -> dict[str, Any]:
         return {
@@ -80,8 +98,12 @@ class User:
             "createdAt": self.created_at,
             "devices": list(self.devices),
             "deviceKeys": dict(self.device_keys),
+            "controllers": list(self.controllers),
             "deviceSeen": dict(self.device_seen),
             "deviceInfo": {c: dict(i) for c, i in self.device_info.items()},
+            "openid": self.openid,
+            "unionid": self.unionid,
+            "nickname": self.nickname,
         }
 
     def public(self) -> dict[str, Any]:
@@ -92,6 +114,13 @@ class User:
             "createdAt": self.created_at,
             "devices": self.devices,
             "deviceKeys": dict(self.device_keys),
+            "controllers": list(self.controllers),
+            # 设备名、系统：界面第一次渲染就能显示名字，不必等设备列表那次请求回来
+            "deviceInfo": {c: dict(i) for c, i in self.device_info.items()},
+            # 界面据此决定显示"扫码登录"还是"密码登录"；openid 本身不下发给客户端
+            "wechat": bool(self.openid),
+            "hasPassword": self.has_password,
+            "nickname": self.nickname or None,
         }
 
     def device_entries(self) -> list[dict[str, str]]:
@@ -140,6 +169,8 @@ class AccountStore:
         self._lock = threading.RLock()
         self._users: list[User] = []
         self._tokens: list[Token] = []
+        # 心跳这类高频改动先记账、晚点一起落盘（见 `mark_dirty` / `flush`）
+        self._dirty = False
         self.load()
 
     # ── 读写文件 ──
@@ -165,11 +196,19 @@ class AccountStore:
                     created_at=int(u.get("createdAt") or 0),
                     devices=[str(d) for d in u.get("devices") or []],
                     device_keys={str(k): str(v) for k, v in (u.get("deviceKeys") or {}).items()},
+                    controllers=[
+                        str(k).lower()
+                        for k in (u.get("controllers") or [])
+                        if normalize_key(str(k))
+                    ],
                     device_seen={str(k): int(v) for k, v in (u.get("deviceSeen") or {}).items()},
                     device_info={
                         str(k): {str(a): str(b) for a, b in (v or {}).items()}
                         for k, v in (u.get("deviceInfo") or {}).items()
                     },
+                    openid=str(u.get("openid") or ""),
+                    unionid=str(u.get("unionid") or ""),
+                    nickname=str(u.get("nickname") or ""),
                 )
                 for u in raw.get("users") or []
             ]
@@ -198,16 +237,47 @@ class AccountStore:
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, self.path)
+        self._dirty = False
         try:  # 文件里有盐和摘要，别人别读
             self.path.chmod(0o600)
         except OSError:
             pass
+
+    def mark_dirty(self) -> None:
+        """标记"有改动还没落盘"。
+
+        心跳每 30 秒每台设备一次，之前每次都把整个 `accounts.json`（含所有账号的密码摘要）
+        重写一遍并 fsync，还握着这把全局锁——设备一多，所有 HTTP 请求都在排队等落盘。
+        现在心跳只记账，由后台每几秒合并写一次（见 `app.main` 的 flush 任务）；
+        注册、登录、改密码、设备增删这些低频又重要的改动仍然立刻写。
+        """
+        with self._lock:
+            self._dirty = True
+
+    def flush(self) -> bool:
+        """把记账的改动写下去（没有就什么都不做）。返回这次有没有写"""
+        with self._lock:
+            if not self._dirty:
+                return False
+            self._write()
+            return True
 
     # ── 查询 ──
 
     def _find(self, name: str) -> User | None:
         key = name.strip().lower()
         return next((u for u in self._users if u.name.lower() == key), None)
+
+    def _find_openid(self, openid: str) -> User | None:
+        """openid 是微信账号的唯一标识；密码账号的 openid 为空，不会被这里匹配到"""
+        if not openid:
+            return None
+        return next((u for u in self._users if u.openid and u.openid == openid), None)
+
+    def user_by_id(self, user_id: str) -> User | None:
+        """按 id 找账号（没有就是 `None`）：WebSocket 推"列表变了"时要重新算一遍列表"""
+        with self._lock:
+            return next((u for u in self._users if u.id == user_id), None)
 
     def _find_token(self, token: str) -> Token | None:
         now = int(time.time())
@@ -249,6 +319,11 @@ class AccountStore:
             user = self._find(name)
             if user is None:
                 raise StoreError("no_such_user", "no such account on this server")
+            if not user.has_password:
+                raise StoreError(
+                    "no_password",
+                    "this account signs in with WeChat; scan the QR code on the sign-in screen",
+                )
             ok, _ = security.verify_password(password, user.salt, user.hash, user.rounds)
             if not ok:
                 raise StoreError("wrong_password", "wrong password")
@@ -269,6 +344,60 @@ class AccountStore:
                 self._write()
             return removed
 
+    # ── 微信登录（扫码 / 小程序直接登录）──
+
+    def _fresh_name(self) -> str:
+        """给微信账号自动起一个内部名字（唯一、符合 check_name）；昵称只用于显示"""
+        for _ in range(16):
+            name = "wx_" + security.new_token()[:8].lower().replace("-", "0").replace("_", "1")
+            if self._find(name) is None:
+                return name
+        # 极小概率连续撞名：带时间戳兜底
+        return "wx_" + str(int(time.time()))
+
+    def login_wechat(
+        self,
+        openid: str,
+        unionid: str = "",
+        nickname: str = "",
+    ) -> tuple[User, Token]:
+        """扫码确认后登录：找这个 openid 的账号，没有就建一个，然后发凭证。
+
+        设备绑定自动成立：设备 WebSocket 报到时 `claim_device` 把控制码记到当前账号上，
+        而当前账号就是由 openid 决定的——同一个微信用户换设备扫码，看到的还是同一份设备列表。
+        """
+        openid = (openid or "").strip()
+        if not openid:
+            raise StoreError("bad_openid", "WeChat returned an empty openid")
+        nickname = (nickname or "").strip()[:32]
+        with self._lock:
+            user = self._find_openid(openid)
+            if user is None:
+                if len(self._users) >= self.max_users:
+                    raise StoreError(
+                        "too_many_users", f"this server allows at most {self.max_users} accounts"
+                    )
+                user = User(
+                    id=security.new_id(),
+                    name=self._fresh_name(),
+                    salt="",
+                    hash="",
+                    rounds=0,
+                    created_at=int(time.time()),
+                    openid=openid,
+                    unionid=(unionid or "").strip()[:64],
+                    nickname=nickname,
+                )
+                self._users.append(user)
+            else:
+                if unionid and not user.unionid:
+                    user.unionid = unionid.strip()[:64]
+                if nickname:
+                    user.nickname = nickname
+            token = self._issue(user)
+            self._write()
+            return user, token
+
     def _issue(self, user: User) -> Token:
         now = int(time.time())
         token = Token(
@@ -282,15 +411,19 @@ class AccountStore:
         return token
 
     def change_password(self, user: User, old_password: str, new_password: str) -> None:
-        """改密码：要验旧的；改完这个账号之前发出的凭证全部作废（别的设备要重新登录）"""
+        """改密码：密码账号要验旧的；微信账号还没有密码，直接设第一个。
+
+        改完这个账号之前发出的凭证全部作废（别的设备要重新登录）。
+        """
         check_password(new_password)
         with self._lock:
             target = next((u for u in self._users if u.id == user.id), None)
             if target is None:
                 raise StoreError("bad_token", "this login is no longer valid, sign in again")
-            ok, _ = security.verify_password(old_password, target.salt, target.hash, target.rounds)
-            if not ok:
-                raise StoreError("wrong_password", "the current password is wrong")
+            if target.has_password:
+                ok, _ = security.verify_password(old_password, target.salt, target.hash, target.rounds)
+                if not ok:
+                    raise StoreError("wrong_password", "the current password is wrong")
             # 换盐重算（同一个密码也不会得到同样的摘要）
             target.salt = security.new_salt()
             target.rounds = self.rounds
@@ -312,6 +445,13 @@ class AccountStore:
 
     # ── 账号下的设备（"本账号设备"）──
 
+    def _target(self, user: User) -> User:
+        """按 id 取当前那份账号数据（调用方手里的 `user` 可能是几步之前的引用）"""
+        target = next((u for u in self._users if u.id == user.id), None)
+        if target is None:
+            raise StoreError("bad_token", "this login is no longer valid, sign in again")
+        return target
+
     def device_owner(self, code: str) -> User | None:
         """这个控制码属于哪个账号（没有就是 `None`）"""
         with self._lock:
@@ -328,9 +468,7 @@ class AccountStore:
             raise StoreError("bad_device", "device code must be 6 digits")
         code = codes[0]
         with self._lock:
-            target = next((u for u in self._users if u.id == user.id), None)
-            if target is None:
-                raise StoreError("bad_token", "this login is no longer valid, sign in again")
+            target = self._target(user)
             owner = self.device_owner(code)
             if owner is not None and owner.id != target.id:
                 raise StoreError("device_taken", "this device code belongs to another account")
@@ -341,41 +479,122 @@ class AccountStore:
             self._write()
             return target
 
-    def heartbeat(self, user: User, code: str) -> list[dict[str, str]]:
-        """一台设备报到：记下它现在在线（顺带补进设备列表，旧版本客户端没登记过也能出现）"""
+    def add_device(self, user: User, code: str, key: str = "") -> User:
+        """把一台设备登记到账号里（HTTP `POST /auth/devices`）。
+
+        和"整表替换"不一样：只动这一台，不会把账号里其它设备冲掉。
+        控制码已经属于别的账号时报 `device_taken`（得先由那个账号删掉）。
+        """
+        code = require_code(code)
+        key = normalize_key(key)
         with self._lock:
-            target = next((u for u in self._users if u.id == user.id), None)
-            if target is None:
-                raise StoreError("bad_token", "this login is no longer valid, sign in again")
-            codes = normalize_codes([code])
-            if not codes:
-                raise StoreError("bad_device", "device code must be 6 digits")
-            code = codes[0]
+            target = self._target(user)
+            owner = self.device_owner(code)
+            if owner is not None and owner.id != target.id:
+                raise StoreError("device_taken", "this device code belongs to another account")
+            changed = False
             if code not in target.devices:
                 target.devices.append(code)
-            target.device_seen[code] = int(time.time())
-            self._write()
-            return target.device_entries()
+                changed = True
+            if key and target.device_keys.get(code) != key:
+                target.device_keys[code] = key
+                changed = True
+            if changed:
+                self._write()
+            return target
 
-    def set_devices(self, user: User, entries: list[dict]) -> User:
+    def update_device(
+        self, user: User, code: str, *, key: str | None = None, name: str | None = None, os_name: str | None = None
+    ) -> User:
+        """改一台设备的公钥 / 名字 / 系统（HTTP `PATCH /auth/devices/<code>`）。
+
+        设备不在这个账号里就报错（`device_not_in_account`），不会顺手把它加进去。
+        """
+        code = require_code(code)
         with self._lock:
-            target = next((u for u in self._users if u.id == user.id), None)
-            if target is None:
-                raise StoreError("bad_token", "this login is no longer valid, sign in again")
-            codes = normalize_codes([e["code"] for e in entries])
-            keys: dict[str, str] = {}
-            for e in entries:
-                code = normalize_codes([e["code"]])
-                key = normalize_key(e.get("key", ""))
-                if code and key:
-                    keys[code[0]] = key
-            target.devices = codes
-            target.device_keys = {c: k for c, k in keys.items() if c in codes}
-            target.device_seen = {c: t for c, t in target.device_seen.items() if c in codes}
-            target.device_info = {c: i for c, i in target.device_info.items() if c in codes}
+            target = self._target(user)
+            if code not in target.devices:
+                raise StoreError("device_not_in_account", "that device isn't in this account")
+            changed = False
+            if key is not None:
+                key = normalize_key(key)
+                if key and target.device_keys.get(code) != key:
+                    target.device_keys[code] = key
+                    changed = True
+            info = dict(target.device_info.get(code) or {})
+            if name is not None and name.strip():
+                info["name"] = name.strip()[:64]
+                changed = True
+            if os_name is not None and os_name.strip():
+                info["os"] = os_name.strip()[:64]
+                changed = True
+            if changed:
+                target.device_info[code] = info
+                self._write()
+            return target
+
+    def remove_device(self, user: User, code: str) -> User:
+        """把一台设备从账号里移除（HTTP `DELETE /auth/devices/<code>`）。
+
+        只动这一台：它的公钥、心跳、名字一起清掉。它下次登录还会自己登记回来。
+        """
+        code = require_code(code)
+        with self._lock:
+            target = self._target(user)
+            if code not in target.devices:
+                raise StoreError("device_not_in_account", "that device isn't in this account")
+            target.devices.remove(code)
+            target.device_keys.pop(code, None)
+            target.device_seen.pop(code, None)
+            target.device_info.pop(code, None)
             self._write()
             return target
 
+    def heartbeat(
+        self, user: User, code: str, *, name: str | None = None, os_name: str | None = None
+    ) -> list[dict[str, str]]:
+        """一台设备报到（HTTP，每 30 秒一次）：记下它现在在线；带上名字 / 系统就顺便更新。
+
+        名字以前只有设备的 WebSocket 报到（`claim_device`）时才写，于是：改了计算机名不重启
+        就永远不更新、WebSocket 没连上时名字一直是旧的。现在 HTTP 这条路也能把名字带上来。
+
+        在线状态只记账、不立即落盘（见 `mark_dirty`）；只有"这台设备第一次出现"这种结构变化才马上写。
+        """
+        code = require_code(code)
+        with self._lock:
+            target = self._target(user)
+            if code not in target.devices:
+                target.devices.append(code)
+                self._write()
+            target.device_seen[code] = int(time.time())
+            if (name is not None and name.strip()) or (os_name is not None and os_name.strip()):
+                info = dict(target.device_info.get(code) or {})
+                if name is not None and name.strip():
+                    info["name"] = name.strip()[:64]
+                if os_name is not None and os_name.strip():
+                    info["os"] = os_name.strip()[:64]
+                if info != (target.device_info.get(code) or {}):
+                    target.device_info[code] = info
+            self.mark_dirty()
+            return target.device_entries()
+
+    def trust_controller(self, user: User, key: str) -> User:
+        """把一个控制端公钥登记到这个账号（网页控制台 / 手机页），同账号被控端会信任它。
+
+        最多保留 16 个，新的在前；网页控制台的身份是容器级的，换容器 / 删 data 后会有新公钥。
+        """
+        key = normalize_key(key)
+        if not key:
+            raise StoreError("bad_controller", "controller key must be 64 hex characters")
+        with self._lock:
+            target = next((u for u in self._users if u.id == user.id), None)
+            if target is None:
+                raise StoreError("bad_token", "this login is no longer valid, sign in again")
+            if key not in target.controllers:
+                target.controllers.insert(0, key)
+                del target.controllers[16:]
+                self._write()
+            return target
 
 # ── 校验 ──
 
@@ -396,6 +615,18 @@ def check_password(password: str) -> None:
     length = len(password or "")
     if not (PASSWORD_MIN <= length <= PASSWORD_MAX):
         raise StoreError("bad_password", f"password must be {PASSWORD_MIN} to {PASSWORD_MAX} characters")
+
+
+def require_code(code: object) -> str:
+    """写接口的入口校验：必须是 6 位数字且不以 0 开头，否则报错。
+
+    `normalize_codes` 是"能救就救"（批量清洗、兼容旧数据时用）；
+    写接口不能静默吐掉一个码——那等于把设备从账号里删了，而且界面上看不出来。
+    """
+    text = str(code or "").strip()
+    if not (len(text) == 6 and text.isdigit() and text[0] != "0"):
+        raise StoreError("bad_device", "device code must be 6 digits")
+    return text
 
 
 def normalize_key(key: str) -> str:

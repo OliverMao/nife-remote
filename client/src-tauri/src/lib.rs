@@ -21,6 +21,7 @@ mod ephemeral;
 mod fullscreen;
 pub mod host;
 mod peer;
+mod ports;
 mod presence;
 mod profile;
 mod relay;
@@ -416,6 +417,30 @@ async fn account_login(name: String, password: String) -> Result<accounts::Accou
         .map_err(|e| Problem::from_error(e, Problem::failed))
 }
 
+/// 申请扫码登录的二维码（桌面端拿到 content 自己画）
+#[tauri::command]
+async fn account_qr_create() -> Result<accounts::QrTicket, Problem> {
+    accounts::qr_create()
+        .await
+        .map_err(|e| Problem::from_error(e, Problem::failed))
+}
+
+/// 轮询扫码状态；手机确认后这里会把登录凭证存进 session.json
+#[tauri::command]
+async fn account_qr_poll(ticket: String) -> Result<accounts::QrPoll, Problem> {
+    accounts::qr_poll(&ticket)
+        .await
+        .map_err(|e| Problem::from_error(e, Problem::failed))
+}
+
+/// 取消扫码登录（关掉登录窗口、二维码过期时调用）
+#[tauri::command]
+async fn account_qr_cancel(ticket: String) -> Result<(), Problem> {
+    accounts::qr_cancel(&ticket)
+        .await
+        .map_err(|e| Problem::from_error(e, Problem::failed))
+}
+
 /// 退出登录
 #[tauri::command]
 async fn account_logout() -> Result<(), Problem> {
@@ -530,7 +555,7 @@ async fn local_fs_close(id: u32) {
 /// 开一条到某台设备（控制码）的文件传输隧道，返回隧道号
 #[tauri::command]
 async fn peer_fs_open(code: String) -> Result<u32, Problem> {
-    peer::open(&code).await.map_err(Problem::failed)
+    peer::open(&code, peer::Kind::Files).await.map_err(Problem::failed)
 }
 
 /// 往隧道里发一条请求（`data` 原样交给对面）
@@ -551,6 +576,52 @@ async fn files_open(app: AppHandle, code: String, name: String) -> Result<(), Pr
     viewer::open_files(&app, &code, &name)
 }
 
+// ── 端口转发（把本机端口接到对方电脑的端口上，见 src/ports.rs） ──
+
+/// 现在这几条规则（状态、连接数、流量）
+#[tauri::command]
+async fn ports_list() -> Vec<ports::RuleInfo> {
+    ports::list()
+}
+
+/// 加一条规则并开始转发（`local` 填 0 = 由系统挑一个空闲端口）
+#[tauri::command]
+async fn ports_add(
+    code: String,
+    name: String,
+    remote: u16,
+    local: u16,
+) -> Result<ports::RuleInfo, Problem> {
+    if remote == 0 {
+        return Err(Problem::failed("the remote port can't be 0".to_owned()));
+    }
+    ports::add(&code, &name, remote, local)
+}
+
+/// 重新开始一条规则
+#[tauri::command]
+async fn ports_start(id: u32) -> Result<(), Problem> {
+    ports::start_rule(id).await.map_err(Problem::failed)
+}
+
+/// 停掉一条规则（规则留着，可以再开）
+#[tauri::command]
+async fn ports_stop(id: u32) {
+    ports::stop(id);
+}
+
+/// 删掉一条规则
+#[tauri::command]
+async fn ports_remove(id: u32) {
+    ports::remove(id);
+}
+
+/// 打开一台电脑的**端口转发**窗口（见 src-tauri/src/viewer.rs 的 open_ports）
+#[tauri::command]
+async fn ports_open(app: AppHandle, code: String, name: String) -> Result<(), Problem> {
+    viewer::open_ports(&app, &code, &name)
+}
+
 /// 这台设备报到（每 30 秒一次）：账号里的其它设备据此看到它在线
 #[tauri::command]
 async fn account_heartbeat(code: String) -> Result<(), Problem> {
@@ -559,10 +630,18 @@ async fn account_heartbeat(code: String) -> Result<(), Problem> {
         .map_err(|e| Problem::from_error(e, Problem::failed))
 }
 
-/// 把设备列表存进账号（每台带控制台公钥）
+/// 把一台设备登记到账号里（只动这一台，返回登记后的完整列表）
 #[tauri::command]
-async fn account_save_devices(devices: Vec<accounts::AccountDevice>) -> Result<(), Problem> {
-    accounts::save_devices(&devices)
+async fn account_add_device(code: String, key: String) -> Result<Vec<accounts::AccountDevice>, Problem> {
+    accounts::add_device(&code, &key)
+        .await
+        .map_err(|e| Problem::from_error(e, Problem::failed))
+}
+
+/// 把一台设备从账号里移除（只动这一台，返回移除后的完整列表）
+#[tauri::command]
+async fn account_remove_device(code: String) -> Result<Vec<accounts::AccountDevice>, Problem> {
+    accounts::remove_device(&code)
         .await
         .map_err(|e| Problem::from_error(e, Problem::failed))
 }
@@ -881,11 +960,21 @@ pub fn run() {
             peer_fs_open,
             peer_fs_send,
             peer_fs_close,
-            account_save_devices,
+            ports_list,
+            ports_add,
+            ports_start,
+            ports_stop,
+            ports_remove,
+            ports_open,
+            account_add_device,
+            account_remove_device,
             controller_public_key,
             trust_controllers,
             account_register,
             account_login,
+            account_qr_create,
+            account_qr_poll,
+            account_qr_cancel,
             account_logout,
             profile_get,
             profile_set_allow,
@@ -910,6 +999,8 @@ pub fn run() {
                 start_services(&handle);
                 // 设备的常连接（账号服务）：报到本机控制码，收同账号的设备列表和在线状态
                 presence::start(handle.clone(), hub_for_presence.clone());
+                // 端口转发的规则变了就推给它的窗口（见 src/ports.rs）
+                ports::install(handle.clone());
                 // 启动就打开控制台（首页显示本机连接码）；关掉后只剩托盘图标
                 open_console(&handle);
 

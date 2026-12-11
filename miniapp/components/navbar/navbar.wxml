@@ -1,0 +1,15 @@
+<view class="navbar">
+  <view
+    class="bar"
+    style="height: {{statusBarHeight + navBarHeight}}px; padding-top: {{statusBarHeight}}px; padding-right: {{rightInset}}px;"
+  >
+    <view wx:if="{{back}}" class="back" hover-class="back-hover" bindtap="goBack" aria-role="button" aria-label="返回">
+      <text class="back-icon">‹</text>
+    </view>
+    <view class="brand-mark">N</view>
+    <view class="titles">
+      <text class="title">{{title}}</text>
+      <text wx:if="{{subtitle}}" class="subtitle">{{subtitle}}</text>
+    </view>
+  </view>
+</view>

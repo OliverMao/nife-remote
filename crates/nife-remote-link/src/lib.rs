@@ -34,6 +34,8 @@ pub mod controller;
 #[cfg(feature = "client")]
 pub mod direct;
 #[cfg(feature = "client")]
+pub mod filelink;
+#[cfg(feature = "client")]
 pub mod flow;
 #[cfg(feature = "client")]
 pub mod host;

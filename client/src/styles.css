@@ -1969,9 +1969,16 @@ kbd {
   color: var(--text-2);
   border-right: 1px solid var(--line);
 }
-.dv-tool.icon {
-  flex: 0 0 56px;
+.dv-tool:last-child {
   border-right: none;
+}
+.dv-tool:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--text);
+}
+.dv-tool:disabled {
+  cursor: default;
+  color: var(--text-3);
 }
 /* 快速启动 */
 .dv-quick {
@@ -3817,6 +3824,199 @@ button.hv-item:hover {
   color: var(--text);
   box-shadow: 0 1px 2px rgba(17, 20, 32, 0.08);
 }
+/* 账号密码下面的“登录 / 注册”：比上面的大切换更轻 */
+.login-tabs.sub {
+  padding: 0;
+  gap: 18px;
+  border-radius: 0;
+  background: none;
+  border-bottom: 1px solid var(--line);
+}
+.login-tabs.sub button {
+  position: relative;
+  flex: 0 0 auto;
+  height: 30px;
+  padding: 0 2px;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+.login-tabs.sub button.on {
+  background: none;
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--text);
+}
+.login-tabs.sub button.on::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--brand);
+}
+/* 扫码登录：二维码、状态、倒计时 */
+.login-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.login-qr-frame {
+  position: relative;
+  width: 220px;
+  height: 220px;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: #fff;
+}
+.login-qr-frame img {
+  display: block;
+  width: 220px;
+  height: 220px;
+  user-select: none;
+}
+.login-qr-frame.loading,
+.login-qr-frame.error {
+  background: var(--glass-2);
+}
+.login-qr-placeholder {
+  color: var(--text-3);
+}
+.login-qr-cover {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--brand);
+  background: rgba(255, 255, 255, 0.84);
+}
+.login-qr-status {
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.login-qr-status.scanned,
+.login-qr-status.confirmed {
+  color: var(--brand);
+  font-weight: 600;
+}
+.login-qr-status.expired,
+.login-qr-status.canceled,
+.login-qr-status.error {
+  color: var(--text-3);
+}
+.login-qr-hint {
+  max-width: 270px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+.login-qr-ttl {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+.login-qr .error-box {
+  width: 100%;
+}
+/* 手机 web-view 的按键条（components/MobileKeys.tsx，只在 ?mobile=1 时出现） */
+.mobile-keys {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 10px;
+  padding-bottom: max(10px, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.mobile-keys > * {
+  pointer-events: auto;
+}
+.mobile-keys-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(22, 24, 32, 0.92);
+  color: #fff;
+  font-size: 13px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+}
+.mobile-keys-toggle.on {
+  background: var(--brand);
+}
+.mobile-keys-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(22, 24, 32, 0.96);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+}
+.mobile-keys-text {
+  display: flex;
+  gap: 8px;
+}
+.mobile-keys-text input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 14px;
+  outline: none;
+}
+.mobile-keys-text input::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+.mobile-keys-send {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: var(--brand);
+  color: #fff;
+  font-size: 13px;
+}
+.mobile-keys-send:disabled {
+  opacity: 0.4;
+}
+.mobile-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(64px, 1fr));
+  gap: 6px;
+}
+.mobile-keys-grid button {
+  height: 34px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 12.5px;
+}
+.mobile-keys-grid button:active {
+  background: rgba(255, 255, 255, 0.18);
+}
 .login-form {
   display: flex;
   flex-direction: column;
@@ -4292,6 +4492,247 @@ button.hv-item:hover {
   color: var(--danger);
 }
 
+/* ───────────────── 端口转发窗口（components/PortForward.tsx） ───────────────── */
+
+.pf {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+.pf-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 18px;
+}
+.pf-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pf-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.pf-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+/* 右上角：这是哪台设备的窗口 */
+.pf-peer {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--glass-2);
+  color: var(--text-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pf-problem {
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(214, 60, 75, 0.35);
+  background: rgba(214, 60, 75, 0.08);
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+/* 添加新规则：两个端口 + 添加 */
+.pf-add {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.pf-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+.pf-field input {
+  width: 120px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-3);
+  border-radius: 8px;
+  background: var(--glass-1);
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.pf-field input:focus {
+  border-color: var(--brand-1);
+}
+.pf-arrow {
+  padding-bottom: 8px;
+  color: var(--text-3);
+  font-size: 14px;
+}
+.pf-primary {
+  height: 32px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: var(--brand-1);
+  color: #fff;
+  font-size: 13px;
+}
+.pf-primary:disabled {
+  background: var(--glass-3);
+  color: var(--text-3);
+  cursor: default;
+}
+.pf-primary:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+.pf-toast {
+  padding-bottom: 8px;
+  color: var(--good);
+  font-size: 12.5px;
+}
+
+/* 规则表 */
+.pf-cols,
+.pf-row {
+  display: grid;
+  grid-template-columns: 90px minmax(140px, 1fr) minmax(180px, 1.4fr) 60px 130px 110px;
+  align-items: center;
+  gap: 10px;
+}
+.pf-cols {
+  padding: 0 12px 6px;
+  border-bottom: 1px solid var(--line);
+  color: var(--text-3);
+  font-size: 12px;
+}
+.pf-list {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pf-row {
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.pf-row:hover {
+  background: var(--glass-2);
+}
+.pf-cell {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-cell.remote {
+  font-variant-numeric: tabular-nums;
+}
+/* 本机地址：点一下复制 */
+.pf-cell.address {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--brand-1);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.pf-cell.address:hover {
+  text-decoration: underline;
+}
+/* 状态：一个点 + 一句话，出事时后面跟一句技术信息（鼠标停上去看全的） */
+.pf-cell.state {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  overflow: hidden;
+}
+.pf-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-3);
+  align-self: center;
+}
+.pf-dot.listening {
+  background: var(--good);
+}
+.pf-dot.starting {
+  background: var(--ok);
+}
+.pf-dot.failed {
+  background: var(--danger);
+}
+.pf-state-text {
+  flex: none;
+}
+.pf-state-detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-3);
+  font-size: 12px;
+}
+.pf-row.failed .pf-state-text {
+  color: var(--danger);
+}
+.pf-ops {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.pf-op {
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.pf-op:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.pf-op:last-child {
+  color: var(--text-3);
+  font-size: 11px;
+}
+.pf-op:last-child:hover {
+  background: var(--hover);
+  color: var(--danger);
+}
+
+.pf-empty {
+  padding: 28px 4px;
+  text-align: center;
+}
+.pf-empty-title {
+  margin: 0 0 4px;
+  color: var(--text-2);
+  font-size: 13px;
+}
+.pf-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+
 /* 渲染出错时的兜底页面（components/ErrorBoundary.tsx） */
 .crash {
   height: 100%;
@@ -4338,3 +4779,745 @@ button.hv-item:hover {
   font-size: 12.5px;
   cursor: pointer;
 }
+/* ───────────────────────── 手机远控（?mobile=1） ─────────────────────────
+ * 原生导航栏 / 微信胶囊在小程序页面外层，固定不跟着横屏旋转；这里只画网页内部：
+ * 全屏画面、自动隐藏的状态胶囊 / Dock、底部抽屉和手势层。 */
+.mob-root {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: auto;
+  bottom: auto;
+  overflow: hidden;
+  background: #05060a;
+  color: #fff;
+  touch-action: none;
+  overscroll-behavior: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+/* 伪横屏：webview 方向不能变，旋转整个网页内部舞台。逻辑宽高由 JS 交换。 */
+.mob-rotator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  overflow: hidden;
+}
+.mob-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #05060a;
+  touch-action: none;
+}
+.mob-zoom {
+  position: absolute;
+  inset: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+.mob-canvas-host {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.mob-canvas-host .remote-canvas {
+  touch-action: none;
+}
+.mob-gesture {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.mob-cursor {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  z-index: 3;
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  border-radius: 50%;
+  background: rgba(109, 74, 224, 0.16);
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 0 14px rgba(0, 0, 0, 0.55);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+.mob-cursor::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+/* 边缘热区：UI 收起时也能重新叫出状态 / Dock。 */
+.mob-edge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 4;
+  touch-action: none;
+}
+.mob-edge-top {
+  top: 0;
+  height: 16px;
+}
+.mob-edge-bottom {
+  bottom: 0;
+  height: 18px;
+}
+.mob-handle {
+  position: absolute;
+  left: 50%;
+  bottom: max(3px, env(safe-area-inset-bottom));
+  width: 42px;
+  height: 3px;
+  z-index: 5;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.42);
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.mob-status {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 6;
+  max-width: min(58vw, 360px);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(14, 16, 22, 0.72);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.32);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0;
+  transform: translateY(-7px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.mob-status.show {
+  opacity: 1;
+  transform: translateY(0);
+}
+.mob-status .dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+}
+.mob-status-name {
+  min-width: 0;
+  max-width: 38vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.mob-status-rtt,
+.mob-status-zoom {
+  flex: none;
+  color: rgba(255, 255, 255, 0.64);
+  font-variant-numeric: tabular-nums;
+}
+.mob-status-zoom {
+  color: #bca9ff;
+}
+/* 悬浮三按钮组：设置 / 键盘 / 旋转，拖动设置按钮可以整体移动。 */
+.mob-quick {
+  position: absolute;
+  z-index: 23;
+  width: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  touch-action: none;
+}
+.mob-quick-btn {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 15px;
+  background: rgba(14, 16, 22, 0.55);
+  color: rgba(255, 255, 255, 0.68);
+  opacity: 0.62;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  touch-action: none;
+  transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease, transform 0.12s ease;
+}
+.mob-quick:hover .mob-quick-btn,
+.mob-quick-btn:hover,
+.mob-quick-btn:focus-visible,
+.mob-quick-btn.on {
+  opacity: 1;
+}
+.mob-quick-btn:hover,
+.mob-quick-btn:focus-visible {
+  background: rgba(35, 38, 52, 0.86);
+  color: #fff;
+}
+.mob-quick-btn.on {
+  background: rgba(109, 74, 224, 0.92);
+  color: #fff;
+}
+.mob-quick-btn:active {
+  transform: scale(0.94);
+}
+
+.mob-dock {
+  position: absolute;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px;
+  border-radius: 23px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(14, 16, 22, 0.78);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  pointer-events: none;
+  transition: opacity 0.16s ease, transform 0.16s ease;
+}
+.mob-dock.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  pointer-events: auto;
+}
+.mob-dock-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 17px;
+  background: transparent;
+  color: #fff;
+  font-size: 12px;
+  transition: background 0.12s ease;
+}
+.mob-dock-btn:active {
+  background: rgba(255, 255, 255, 0.14);
+}
+.mob-dock-btn.on {
+  background: rgba(109, 74, 224, 0.86);
+}
+.mob-dock-btn.danger {
+  background: rgba(214, 63, 69, 0.82);
+}
+.mob-zoom-label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: -0.2px;
+  font-variant-numeric: tabular-nums;
+}
+.mob-dot {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 2px rgba(214, 63, 69, 0.7);
+}
+
+.mob-notice,
+.mob-toast {
+  position: absolute;
+  left: 50%;
+  z-index: 12;
+  max-width: calc(100% - 40px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 13px;
+  border-radius: 11px;
+  font-size: 12px;
+  line-height: 1.45;
+  transform: translateX(-50%);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+.mob-notice {
+  top: max(54px, calc(env(safe-area-inset-top) + 42px));
+  border: 1px solid rgba(224, 165, 46, 0.4);
+  background: rgba(36, 26, 5, 0.94);
+  color: #f0c674;
+}
+.mob-toast {
+  bottom: calc(76px + env(safe-area-inset-bottom));
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(22, 24, 32, 0.96);
+  color: #fff;
+  animation: mob-rise 0.18s ease-out;
+}
+@keyframes mob-rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+
+/* 底部控制抽屉 */
+.mob-sheet-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.26);
+}
+.mob-sheet {
+  /* 桌面控制中心是亮色主题；手机抽屉是深色，QualityPanel 直接复用，
+     所以在这里重新映射它用到的变量。 */
+  --bg: #171922;
+  --glass-1: #1c1f2a;
+  --glass-2: #222633;
+  --glass-3: #2a2f3d;
+  --edge: rgba(255, 255, 255, 0.1);
+  --edge-2: rgba(255, 255, 255, 0.16);
+  --edge-3: rgba(255, 255, 255, 0.22);
+  --well: transparent;
+  --pop: #171922;
+  --line: rgba(255, 255, 255, 0.08);
+  --line-2: rgba(255, 255, 255, 0.1);
+  --line-3: rgba(255, 255, 255, 0.16);
+  --hover: rgba(255, 255, 255, 0.07);
+  --hover-2: rgba(255, 255, 255, 0.12);
+  --text: #ffffff;
+  --text-2: rgba(255, 255, 255, 0.62);
+  --text-3: rgba(255, 255, 255, 0.42);
+  --brand: #6d4ae0;
+  color: #fff;
+  width: 100%;
+  max-height: 78%;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px 18px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 0;
+  background: #171922;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.42);
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  animation: mob-sheet-in 0.18s ease-out;
+}
+@keyframes mob-sheet-in {
+  from {
+    transform: translateY(18px);
+    opacity: 0.8;
+  }
+}
+.mob-tabs {
+  flex: none;
+  display: flex;
+  gap: 5px;
+  min-height: 52px;
+  padding: 12px 16px 10px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.mob-tabs::-webkit-scrollbar {
+  display: none;
+}
+.mob-tabs button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 0;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 12px;
+}
+.mob-tabs button.active {
+  background: rgba(109, 74, 224, 0.9);
+  color: #fff;
+}
+.mob-sheet-body {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 12px 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.mob-rows {
+  display: flex;
+  flex-direction: column;
+}
+.mob-row {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  text-align: left;
+}
+.mob-row:last-child {
+  border-bottom: 0;
+}
+.mob-row.disabled {
+  opacity: 0.45;
+}
+.mob-row.on {
+  color: #bca9ff;
+}
+.mob-row.danger {
+  color: #ff7b7f;
+}
+.mob-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+.mob-label {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.mob-seg {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.mob-seg button {
+  flex: 1;
+  min-height: 30px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.66);
+  font-size: 12px;
+}
+.mob-seg button.active {
+  background: rgba(109, 74, 224, 0.9);
+  color: #fff;
+}
+.mob-keys {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(72px, 1fr));
+  gap: 6px;
+}
+.mob-keys button,
+.mob-kb-grid button {
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font-size: 11.5px;
+}
+.mob-keys button:active,
+.mob-kb-grid button:active {
+  background: rgba(255, 255, 255, 0.16);
+}
+.mob-sheet .segmented {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+.mob-sheet .segmented button {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.62);
+}
+.mob-sheet .segmented button:hover:not(:disabled):not(.active) {
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.86);
+}
+.mob-sheet .segmented button.active {
+  background: var(--brand);
+  color: #fff;
+}
+.mob-sheet .segmented button:disabled.active {
+  background: rgba(109, 74, 224, 0.58);
+  color: rgba(255, 255, 255, 0.9);
+}
+.mob-quality .quality-panel {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+}
+.mob-quality .qp-body {
+  max-height: none;
+  overflow: visible;
+}
+
+/* 配对 / 连接失败 */
+.mob-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.72);
+}
+.mob-overlay-card {
+  width: min(340px, 90%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 22px;
+  border-radius: 15px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: #171922;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+.mob-overlay-card > svg {
+  color: #e0a52e;
+}
+.mob-overlay-title {
+  font-size: 17px;
+  font-weight: 650;
+}
+.mob-overlay-text {
+  max-width: 280px;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.mob-pairing {
+  width: 190px;
+  height: 46px;
+  margin-top: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  outline: none;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  text-align: center;
+  font-size: 22px;
+  letter-spacing: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.mob-overlay-actions {
+  display: flex;
+  gap: 9px;
+  margin-top: 5px;
+}
+.mob-primary,
+.mob-ghost {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 15px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.mob-primary {
+  border: 0;
+  background: #6d4ae0;
+  color: #fff;
+}
+.mob-primary:disabled {
+  opacity: 0.45;
+}
+.mob-ghost {
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+/* 键盘抽屉 */
+.mob-kb-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(0, 0, 0, 0.2);
+}
+.mob-kb {
+  width: 100%;
+  max-width: 1000px;
+  max-height: 90%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 12px max(9px, env(safe-area-inset-bottom));
+  border-radius: 18px 18px 0 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 0;
+  background: #171922;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+}
+.mob-kb-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+}
+.mob-kb-head button {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+}
+.mob-kb-text {
+  display: flex;
+  gap: 7px;
+}
+.mob-kb-text input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  outline: none;
+  background: rgba(255, 255, 255, 0.07);
+  color: #fff;
+  font-size: 13px;
+}
+.mob-kb-text input::placeholder {
+  color: rgba(255, 255, 255, 0.38);
+}
+.mob-kb-text button {
+  height: 38px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: #6d4ae0;
+  color: #fff;
+  font-size: 12px;
+}
+.mob-kb-text button:disabled {
+  opacity: 0.4;
+}
+.mob-kb-keys {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mob-kb-row {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.mob-kb-key {
+  position: relative;
+  min-width: 0;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  touch-action: manipulation;
+}
+.mob-kb-key:active {
+  background: rgba(255, 255, 255, 0.2);
+}
+.mob-kb-key.on {
+  border-color: transparent;
+  background: #6d4ae0;
+  color: #fff;
+}
+.mob-kb-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mob-kb-sub {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  color: rgba(255, 255, 255, 0.4);
+  font-size: 8px;
+  line-height: 1;
+}
+.mob-kb.key.on .mob-kb-sub {
+  color: rgba(255, 255, 255, 0.72);
+}
+.mob-kb-fnrow {
+  flex: none;
+  display: flex;
+  gap: 4px;
+  min-height: 32px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.mob-kb-fnrow::-webkit-scrollbar {
+  display: none;
+}
+.mob-kb-fnrow .mob-kb-key {
+  flex: 0 0 42px;
+  height: 32px;
+  font-size: 10.5px;
+}
+.mob-kb.landscape .mob-kb-key {
+  height: 32px;
+  font-size: 11px;
+}
+.mob-kb.landscape .mob-kb-fnrow .mob-kb-key {
+  height: 30px;
+}
+.mob-kb.landscape {
+  gap: 5px;
+  padding-top: 7px;
+}
+
+

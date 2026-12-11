@@ -20,6 +20,8 @@ export default defineConfig({
     target: "es2023",
     assetsInlineLimit: 0,
     chunkSizeWarningLimit: 800,
+    // index.html = 桌面/网页控制台；mobile.html = 微信小程序 web-view 专用的手机控制页
+    rollupOptions: { input: ["index.html", "mobile.html"] },
   },
   worker: { format: "es" },
 });

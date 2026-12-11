@@ -311,6 +311,8 @@ export function FileTransfer({ target }: { target: FilesTarget }) {
       }
       patch(id, { to: target });
       let size: number;
+      // 读到哪里（下一块的起点）和已经写到哪里分开记：读是提前的，写是跟着的
+      let written = 0;
       if (up) {
         size = await api.localOpen(handle, from, false);
         patch(id, { size });
@@ -321,18 +323,51 @@ export function FileTransfer({ target }: { target: FilesTarget }) {
         await api.localOpen(handle, target, true);
       }
       let offset = 0;
-      while (offset < size) {
+      // 读和写流水起来。原来是一问一答：每一块都要等"读回来 → 写出去"两个来回，
+      // 账号服务在远端时一个来回几十毫秒，大部分时间都花在等上。
+      // 协议本来就允许并发（每个请求带自己的 req 号，应答方各干各的），
+      // 所以这里同时挂 READ_AHEAD 个读请求：写这一块的时候，下一块已经在路上了。
+      const READ_AHEAD = 3;
+      let chunk = MAX_CHUNK; // 一次读多少（发现对面的上限后调小）
+      type Read = { at: number; p: Promise<{ data: string; eof: boolean }> };
+      let reads: Read[] = [];
+      const pump = () => {
+        while (reads.length < READ_AHEAD && offset < size) {
+          const at = offset;
+          offset += chunk;
+          reads.push({
+            at,
+            p:
+              side === "local"
+                ? api.localRead(handle, at, chunk)
+                : s.read(id, at, chunk),
+          });
+        }
+      };
+      pump();
+      while (reads.length > 0) {
         await gate(id);
-        const chunk =
-          side === "local"
-            ? await api.localRead(handle, offset, MAX_CHUNK)
-            : await s.read(id, offset, MAX_CHUNK);
-        if (!chunk.data) break;
-        if (up) await s.write(id, offset, chunk.data);
-        else await api.localWrite(handle, offset, chunk.data);
-        offset += bytesOf(chunk.data);
-        patch(id, { done: Math.min(offset, size) });
-        if (chunk.eof) break;
+        const { at, p } = reads.shift()!;
+        const c = await p;
+        if (!c.data) break;
+        const got = bytesOf(c.data);
+        // 先补满读窗口再写：这一块的写和下一块的读重叠
+        pump();
+        if (up) await s.write(id, written, c.data);
+        else await api.localWrite(handle, written, c.data);
+        written += got;
+        patch(id, { done: Math.min(written, size) });
+        if (c.eof) break;
+        // 对面一次给的比我们要的少：它是一次读的上限比我们小（旧版本的客户端是 512 KB）。
+        // 记下它的上限，把还挂着、按新块号发出去的读丢掉，从实际写到的位置重新排——
+        // 不这样的话会按新块号跳着读，文件中间就漏掉一整段
+        if (!c.eof && got < Math.min(chunk, size - at)) {
+          chunk = got;
+          for (const stale of reads) stale.p.catch(() => {});
+          reads = [];
+          offset = written;
+          pump();
+        }
       }
       patch(id, { status: "done", done: size });
     } catch (e) {

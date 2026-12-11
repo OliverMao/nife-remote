@@ -22,3 +22,10 @@ __pycache__/
 .venv/
 .pytest_cache/
 server/auth/data/
+
+# 微信开发者工具的个人配置 / 构建产物
+miniapp/project.private.config.json
+miniapp/miniprogram_npm/
+
+# 小程序代码上传密钥（只在本机保留）
+docs/private.*.key

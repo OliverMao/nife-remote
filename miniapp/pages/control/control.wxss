@@ -1,0 +1,1 @@
+/* web-view 自己铺满这个页面；只有没拿到地址时才显示 fallback（通用样式在 app.wxss）。 */

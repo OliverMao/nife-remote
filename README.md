@@ -89,7 +89,7 @@ curl -fsSL  $base/.env.example -o .env
 
 ```ini
 NIFE_REMOTE_IMAGE=mirror.naig.us/nife-remote-server:0.0.1
-NIFE_REMOTE_AUTH_IMAGE=mirror.naig.us/nife-remote-auth:0.0.1
+NIFE_REMOTE_AUTH_IMAGE=mirror.naig.us/nife-remote-auth:0.0.3
 NIFE_REMOTE_AUTH_RELAY_HOST=relay.example.com:4433   # relay clients connect to (passed through as-is)
 NIFE_REMOTE_AUTH_RELAY_FP=                           # empty = clients accept the relay certificate
 ```
@@ -114,6 +114,9 @@ curl -s https://auth.example.com/relay         # {"relay":{"address":"...","fing
 ```
 
 An account `niferemote` / `niferemote` is created on first start — change the password after signing in.
+Accounts are optional: the desktop shows a WeChat mini program code, WeChat opens the mini program and confirms it, and the
+resulting account is keyed by the WeChat openid (devices then bind to that identity). AppID / AppSecret are
+mock placeholders by default — see the "微信小程序码登录" section of `server/auth/README.md`.
 
 - The relay **must not** go through Caddy: it is QUIC on UDP 4433, clients connect to it directly
 - Data lives in `data/` (certificate, control-code database, `auth/accounts.json`) — **keep it**
@@ -193,7 +196,8 @@ See [Security](docs/security.md) for details.
 |---|---|
 | `crates/` | The protocol (`nife-remote-proto`) and the client-to-relay link (`nife-remote-link`) |
 | `server/core/` | Relay server (Rust + QUIC) |
-| `server/auth/` | Account service (Python + FastAPI: accounts and their devices) |
+| `server/auth/` | Account service (Python + FastAPI: accounts, WeChat mini program code sign-in and their devices) |
+| `miniapp/` | WeChat mini program: mini program code sign-in, device list, and mobile control (opens the web console in a web-view) |
 | `client/web/` | Web console (same UI and console protocol as the desktop app, just a different shell: runs in a browser) |
 | `client/` | Desktop client: Tauri (Rust) + React UI, which the web console uses too |
 

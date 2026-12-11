@@ -17,8 +17,17 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from dataclasses import dataclass, field
 from typing import Any
+
+# 一个账号最多同时开多少条隧道（文件传输 + 端口转发）。
+# 账号服务不是数据面，不能让一台设备把它的内存和带宽吃光。
+MAX_TUNNELS_PER_ACCOUNT = 16
+# 每条连接每秒最多转发多少字节（令牌桶）：突发 64MB，之后每秒补 24MB。
+# 正常传文件（512KB 一块）远碰不到这个上限，只有失控的客户端会被卡住。
+FS_BURST_BYTES = 64 * 1024 * 1024
+FS_RATE_BYTES = 24 * 1024 * 1024
 
 
 @dataclass(eq=False)
@@ -29,12 +38,28 @@ class Conn:
     ws: Any
     # 这条连接报上来的控制码（一般就一个）
     codes: set[str] = field(default_factory=set)
+    # 客户端协议版本：hello 里带 `proto: 2` 的就是新客户端。
+    # 新客户端只收 `{"type": "changed"}`（自己去 HTTP 拉全量），老客户端仍然收全量列表。
+    proto: int = 1
+    # 隧道消息的字节额度（见 take_fs_slot）
+    _budget: float = field(default=float(FS_BURST_BYTES))
+    _last: float = field(default_factory=time.monotonic)
 
     async def send(self, payload: dict[str, Any]) -> None:
         try:
             await self.ws.send_json(payload)
         except Exception:  # 对端已经走了：leave 会把它摘掉
             pass
+
+    def take_fs_slot(self, cost: int) -> bool:
+        """这条连接还能再转发 `cost` 字节吗（令牌桶；不够就这一帧丢掉）"""
+        now = time.monotonic()
+        self._budget = min(float(FS_BURST_BYTES), self._budget + (now - self._last) * FS_RATE_BYTES)
+        self._last = now
+        if self._budget < cost:
+            return False
+        self._budget -= cost
+        return True
 
 
 @dataclass(eq=False)
@@ -87,6 +112,14 @@ class Hub:
         """这个账号现在在线的控制码"""
         return {code for conn in self._conns.get(user_id, ()) for code in conn.codes}
 
+    def conns(self, user_id: str) -> list[Conn]:
+        """这个账号现在的连接（推送时用；返回的是快照，不在锁里）"""
+        return list(self._conns.get(user_id, ()))
+
+    def tunnel_count(self, user_id: str) -> int:
+        """这个账号现在占着多少条隧道"""
+        return sum(1 for t in self._tunnels.values() if t.a.user_id == user_id)
+
     async def broadcast(self, user_id: str, payload: dict[str, Any]) -> None:
         """推给这个账号的所有设备连接"""
         conns = list(self._conns.get(user_id, ()))
@@ -114,6 +147,9 @@ class Hub:
             await conn.send({"type": "fs-error", "use": use, "code": "peerOffline"})
             return
         async with self._lock:
+            if self.tunnel_count(conn.user_id) >= MAX_TUNNELS_PER_ACCOUNT:
+                await conn.send({"type": "fs-error", "use": use, "code": "tooManyTunnels"})
+                return
             tid = self._next
             self._next += 1
             self._tunnels[tid] = Tunnel(a=conn, b=peer, code_a=code_a, code_b=to)

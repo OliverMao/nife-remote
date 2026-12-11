@@ -2,7 +2,7 @@
 # ── Nife Remote 账号服务（FastAPI）────────────────────────────
 # 和中转服务器（server/core）完全独立：不参与画面 / 键鼠中转，挂了也不影响远程控制。
 #
-#   构建（仓库根目录）：docker build -f server/auth/Dockerfile -t <registry>/nife-remote-auth:0.0.1 server/auth
+#   构建（仓库根目录）：docker build -f server/auth/Dockerfile -t <registry>/nife-remote-auth:0.0.3 server/auth
 #   运行：docker compose -f server/auth/docker-compose.yml up -d
 FROM python:3.12-slim
 

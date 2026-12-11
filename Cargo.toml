@@ -10,6 +10,14 @@ version = "0.0.1"
 edition = "2024"
 license = "MIT"
 
+[profile.dev]
+# 只保留行号级调试信息，不生成完整调试信息。
+# MSVC 下完整调试信息是每个依赖一个 .pdb，这个工作区 180 个依赖能堆出几个 G；
+# 改完之后 panic / backtrace 仍然带文件名和行号，只是不能在依赖内部单步。
+# 偶尔需要完整调试信息时临时用：CARGO_PROFILE_DEV_DEBUG=2 cargo build
+# （注意：dev profile 只在当前工作区根生效，client/src-tauri 和 client/web 各自还要写一遍）
+debug = "line-tables-only"
+
 [profile.release]
 opt-level = 3
 lto = "fat"

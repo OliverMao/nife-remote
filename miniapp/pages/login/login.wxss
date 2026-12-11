@@ -1,0 +1,10 @@
+.lead {
+  display: block;
+  font-size: 34rpx;
+  font-weight: 600;
+}
+.lead-hint {
+  display: block;
+  margin-top: 14rpx;
+  line-height: 1.6;
+}

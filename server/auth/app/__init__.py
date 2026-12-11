@@ -4,4 +4,4 @@
 不参与任何画面 / 键鼠的中转，部署挂了也不影响远程控制本身。
 """
 
-__all__ = ["main", "settings", "store", "security"]
+__all__ = ["main", "settings", "store", "security", "qrlogin", "wechat"]

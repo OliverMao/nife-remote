@@ -119,20 +119,51 @@ pub fn open(
 /// 打开一台电脑的**文件传输**窗口（`files-<控制码>`）：左边是本机目录，右边是被控端目录。
 /// 一个控制码一个窗口，已经有了就切到前面
 pub fn open_files(app: &AppHandle, code: &str, name: &str) -> Result<(), Problem> {
+    open_tool(
+        app,
+        code,
+        name,
+        "files",
+        "__NIFE_FILES__",
+        tr!("文件传输", "File transfer").to_string(),
+        (1120.0, 720.0),
+    )
+}
+
+/// 打开一台电脑的**端口转发**窗口（`ports-<控制码>`）：加几条"本机端口 → 对方端口"的规则。
+/// 一个控制码一个窗口，已经有了就切到前面
+pub fn open_ports(app: &AppHandle, code: &str, name: &str) -> Result<(), Problem> {
+    open_tool(
+        app,
+        code,
+        name,
+        "ports",
+        "__NIFE_PORTS__",
+        tr!("端口转发", "Port forwarding").to_string(),
+        (860.0, 560.0),
+    )
+}
+
+/// 文件传输 / 端口转发这种"工具窗口"：浅色、有系统边框（列表要拖选、滚动，不需要自绘标题栏），
+/// 窗口参数通过初始化脚本注入（网页版对应的键在 lib/*-window.ts 里）
+fn open_tool(
+    app: &AppHandle,
+    code: &str,
+    name: &str,
+    kind: &str,
+    global: &str,
+    title: String,
+    size: (f64, f64),
+) -> Result<(), Problem> {
     if !valid_code(code) {
         return Err(Problem::InvalidCode);
     }
-    let label = files_label(code);
+    let label = format!("{kind}-{code}");
     if let Some(w) = app.get_webview_window(&label) {
         bring_to_front(&w);
         return Ok(());
     }
     let payload = serde_json::json!({ "code": code, "name": name });
-    let title = format!(
-        "Nife Remote · {} · {}",
-        fmt_code(code),
-        tr!("文件传输", "File transfer")
-    );
     let dir = ephemeral::new_dir();
     app.state::<AppState>()
         .webview_dirs
@@ -140,15 +171,15 @@ pub fn open_files(app: &AppHandle, code: &str, name: &str) -> Result<(), Problem
         .unwrap()
         .push(dir.clone());
     let built = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
-        .title(title)
+        .title(format!("Nife Remote · {} · {title}", fmt_code(code)))
         .initialization_script(format!(
             "window.__NIFE_REMOTE_LANG__ = {:?};",
             i18n::current().code()
         ))
-        .initialization_script(format!("window.__NIFE_FILES__ = {payload};"))
+        .initialization_script(format!("window.{global} = {payload};"))
         .data_directory(dir)
-        .inner_size(1120.0, 720.0)
-        .min_inner_size(760.0, 520.0)
+        .inner_size(size.0, size.1)
+        .min_inner_size(720.0, 480.0)
         .center()
         .incognito(true)
         .disable_drag_drop_handler()
@@ -156,7 +187,6 @@ pub fn open_files(app: &AppHandle, code: &str, name: &str) -> Result<(), Problem
         // 否则 index.html 里的 color-scheme: dark 会让标题栏变成黑的
         .theme(Some(tauri::Theme::Light))
         .background_color(tauri::window::Color(245, 246, 250, 255))
-        // 和参考图一样是有系统边框的普通窗口（文件列表要拖选、滚动，不需要自绘标题栏）
         .build();
     match built {
         Ok(w) => {
@@ -164,15 +194,10 @@ pub fn open_files(app: &AppHandle, code: &str, name: &str) -> Result<(), Problem
             Ok(())
         }
         Err(e) => {
-            warn!("can't open the files window: {e}");
+            warn!("can't open the {kind} window: {e}");
             Err(Problem::failed(format!("can't open the window: {e}")))
         }
     }
-}
-
-/// 文件传输窗口的 label
-fn files_label(code: &str) -> String {
-    format!("files-{code}")
 }
 
 fn build(

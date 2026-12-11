@@ -22,6 +22,7 @@
 //! （勾选 Capture Global Win32）查看；日志级别同样由 `NIFE_REMOTE_LOG` 控制。
 
 mod agent;
+pub mod firewall;
 pub mod ipc;
 mod service;
 
@@ -367,6 +368,14 @@ fn install() -> Result<()> {
     let bin = HSTRING::from(format!("\"{}\" --service", exe.display()));
     let display = HSTRING::from("Nife Remote");
     crate::config::ensure_file().context("can't create config.toml")?;
+    // 入站规则：没有它，同一内网的另一台设备连不过来，只能一直绕中转（见 firewall）。
+    // 装不上（不是管理员、组策略不让）只警告：客户端照常能用，只是直连用不了
+    if let Err(e) = firewall::ensure(&exe) {
+        warn!(
+            "can't add the inbound firewall rule for direct connections: {e:#} \
+             (devices on the same LAN will have to go through the relay)"
+        );
+    }
     let autostart = crate::config::settings().autostart;
     let start_type: SERVICE_START_TYPE = if autostart {
         SERVICE_AUTO_START
@@ -486,6 +495,7 @@ fn uninstall() -> Result<()> {
         info!("the Nife Remote service is removed");
     }
     set_run_key(false)?;
+    firewall::remove();
     wait_for_other_instances(Duration::from_secs(8));
     Ok(())
 }

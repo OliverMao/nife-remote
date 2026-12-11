@@ -1,7 +1,7 @@
 // 设备页（照 UU 远程的设备详情页）：点左栏里的一台设备进来，先看概览再进桌面。
 //
-// 这一版是界面稿：中间的预览区、下面那排工具（文件传输 / 观看模式 / 终端 / 端口映射）都是占位的，
-// 只有「显示远程窗口」是真的：点一下会打开它自己的远程窗口（配对码、连接进度、错误都在那个窗口里）。
+// 这页真正能用的三件事：打开远程窗口、文件传输、端口转发（后两个各开一个自己的窗口）。
+// 中间的预览区、还有「观看模式 / 终端」两项还是占位：鼠标悬停说明"即将推出"。
 import { useEffect, useMemo, useState } from "react";
 import { toProblem, type Problem, type SavedDevice } from "../lib/api";
 import {
@@ -18,14 +18,22 @@ import { useT } from "../lib/i18n";
 import { problemText } from "../lib/messages";
 import { store, useStore } from "../lib/store";
 import { openFileTransfer } from "./FileTransfer";
-import { IconGrid, IconKebab, IconMonitor, IconRefresh, IconSliders, IconTrash, IconVolume } from "./Icons";
+import { openPortForward } from "./PortForward";
+import {
+  IconKebab,
+  IconMonitor,
+  IconRefresh,
+  IconServer,
+  IconSliders,
+  IconSwap,
+  IconTrash,
+  IconVolume,
+} from "./Icons";
 
-/** 工具条上的那几项：都还没有功能，先按 UU 的样子摆上 */
 /** 还没做的功能：按钮占位，鼠标悬停说明"即将推出" */
-const TOOLS = [
+const SOON = [
   { icon: <IconVolume size={16} />, key: "device.tool.watch" },
   { icon: <IconSliders size={16} />, key: "device.tool.terminal" },
-  { icon: <IconGrid size={16} />, key: "device.tool.ports" },
 ] as const;
 
 export function DeviceView() {
@@ -62,6 +70,16 @@ export function DeviceView() {
   const online = device ? deviceReachable(device, presence, account?.deviceOnline) : undefined;
   const reachable = online ?? live;
   const state = reachable ? "online" : online === false ? "offline" : "unknown";
+
+  /** 开一个工具窗口（文件传输 / 端口转发）：打不开就在预览区说一声 */
+  const openTool = async (open: () => Promise<void>) => {
+    setError(null);
+    try {
+      await open();
+    } catch (e) {
+      setError(toProblem(e));
+    }
+  };
 
   // 远程画面在它自己的窗口里：已经开着就只是把它叫到前面（见 src-tauri/src/viewer.rs）
   const enter = async () => {
@@ -133,28 +151,30 @@ export function DeviceView() {
           </button>
         </div>
         <div className="dv-tools">
-          {/* 文件传输：另开一个窗口（左边本机、右边对方），和远程窗口的控制中心里那一项是同一件事 */}
+          {/* 文件和端口：各开一个自己的窗口（和远程窗口的控制中心里那两项是同一件事）。
+              对方不在线时也照样能开——窗口里会说清楚为什么连不上 */}
           <button
             className="dv-tool"
             title={t("files.title")}
-            onClick={() =>
-              void openFileTransfer(code, device ? deviceTitle(device) : "").catch((e: unknown) =>
-                setError(toProblem(e)),
-              )
-            }
+            onClick={() => void openTool(() => openFileTransfer(code, name))}
           >
-            <IconMonitor size={16} />
+            <IconSwap size={16} />
             {t("device.tool.files")}
           </button>
-          {TOOLS.map((tool) => (
+          <button
+            className="dv-tool"
+            title={t("ports.title")}
+            onClick={() => void openTool(() => openPortForward(code, name))}
+          >
+            <IconServer size={16} />
+            {t("device.tool.ports")}
+          </button>
+          {SOON.map((tool) => (
             <button key={tool.key} className="dv-tool" disabled title={t("device.soon")}>
               {tool.icon}
               {t(tool.key)}
             </button>
           ))}
-          <button className="dv-tool icon" disabled title={t("device.soon")}>
-            <IconGrid size={16} />
-          </button>
         </div>
       </div>
 
