@@ -1,7 +1,7 @@
 [package]
 name = "nife-remote"
 description = "Nife Remote remote desktop client (controller and host in one program)"
-version = "0.0.7"
+version = "0.0.8"
 edition = "2024"
 license = "MIT"
 default-run = "nife-remote"
@@ -84,6 +84,7 @@ windows = { version = "0.62", features = [
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_HiDpi",
   # 声音设备的属性（控制端的麦克风：按接口名找 Steam Streaming Microphone、读它的设备格式）
+  "Win32_UI_Shell",
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_Security",
 ] }

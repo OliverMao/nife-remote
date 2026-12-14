@@ -1,4 +1,4 @@
-//! 系统托盘：图标 + 右键菜单。菜单只有两项 —— 显示主界面、退出；连接码、配对码、服务器状态、
+//! 系统托盘：图标 + 右键菜单。菜单有显示主界面、检查更新、退出；连接码、配对码、服务器状态、
 //! 正在控制本机的设备都在主界面里看。左键单击直接打开主界面。
 
 use std::sync::OnceLock;
@@ -70,10 +70,11 @@ fn item(app: &AppHandle, id: &str, text: String) -> tauri::Result<MenuItem<Wry>>
     MenuItem::with_id(app, id, text, true, None::<&str>)
 }
 
-/// 托盘菜单：只有两项 —— 打开主界面、退出。状态、控制码、配对码都在主界面里看。
+/// 托盘菜单：显示主界面、检查更新、退出。状态、控制码、配对码都在主界面里看。
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let menu = Menu::new(app)?;
     menu.append(&item(app, "console", tr!("显示主界面", "Show window"))?)?;
+    menu.append(&item(app, "check_update", tr!("检查更新", "Check for updates"))?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&item(app, "quit", tr!("退出", "Quit"))?)?;
     Ok(menu)

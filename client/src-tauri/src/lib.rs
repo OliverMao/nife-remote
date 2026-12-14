@@ -29,6 +29,7 @@ mod single_instance;
 pub mod status;
 mod sysinfo;
 mod tray;
+mod update;
 mod viewer;
 mod winsvc;
 
@@ -279,7 +280,9 @@ fn on_console_destroyed(app: &AppHandle) {
 pub(crate) fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "console" => open_console(app),
-        // 菜单只有这两项（见 tray::build_menu）：其余操作都在主界面里
+        // 查更新（见 update）：有新版就问装不装
+        "check_update" => update::start(app.clone(), true),
+        // 其余操作都在主界面里（见 tray::build_menu）
         "quit" => {
             let state = app.state::<AppState>();
             // Windows 安装版：退出 = 被控端也停止（和直接运行时一样，退出后本机不能再被控制）
@@ -1029,6 +1032,14 @@ pub fn run() {
                 ports::install(handle.clone());
                 // 启动就打开控制台（首页显示本机连接码）；关掉后只剩托盘图标
                 open_console(&handle);
+                // 启动后静默查一次更新（延迟几秒，不挡启动）；有新版才提示，没有就一声不吭
+                {
+                    let h = handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        tokio::time::sleep(Duration::from_secs(8)).await;
+                        update::start(h, false);
+                    });
+                }
 
                 // 状态（或界面语言）变化 → 刷新托盘 / 通知控制台
                 let mut rx = hub.subscribe();
