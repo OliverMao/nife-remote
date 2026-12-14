@@ -515,10 +515,12 @@ export interface Backend {
   command(c: Command): Promise<void>;
   /** 清理本地缓存（临时文件 + 界面偏好），返回删掉的字节数。设备、控制码、登录状态不动 */
   clearCache(): Promise<number>;
-  /** 重新问一次中转服务器（连接失败时自动调用）；分配变了返回 true */
+  /** 重新问一次中转服务器（连接失败时自动调用；"重试"按钮也先调这个）；分配变了返回 true */
   relayRefresh(): Promise<boolean>;
+  /** 分配没变时也立即重连一次中转服务器（不等退避；"重试"按钮用，只有桌面版） */
+  controllerRetry(): Promise<void>;
   /** 重启程序，让新的服务器设置生效（只有桌面版） */
-  restartApp(): Promise<void>;
+  restartApp(): Promise<void>; 
   /** 改本机的配对码（6 位数字，本机生成的；马上生效，写进 config.toml）。只有桌面版 */
   savePairing(code: string): Promise<void>;
   /** 断开所有正在控制本机的控制端 */

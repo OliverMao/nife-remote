@@ -1050,6 +1050,19 @@ kbd {
   font-size: 11.5px;
   color: rgba(255, 170, 178, 0.7);
 }
+/* 网络状态详情里的"重试"：先问账号服务要中转分配，再重连 */
+.am-retry {
+  align-self: flex-start;
+  padding: 6px 18px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.am-retry:hover:not(:disabled) {
+  background: var(--hover);
+}
 .sp-field {
   display: flex;
   flex-direction: column;

@@ -74,6 +74,8 @@ async fn run(socket: WebSocket, app: Arc<App>, peer: SocketAddr) {
         }),
         report: None,
         clipboard: None,
+        // 网页版没有"立即重连"的入口：中转地址是启动容器时的环境变量，重连靠链接自己的退避
+        on_service: None,
     };
     match console::serve(socket, setup).await {
         Ok(()) => info!(%peer, "console closed"),

@@ -199,13 +199,26 @@ export function LangSwitch() {
 
 // ───────────────────────── 网络状态（详情层） ─────────────────────────
 
-/** 网络状态的详情：只有状态说明，不显示任何地址（服务器是打包时定好的） */
+/** 网络状态的详情：状态说明加重试按钮（先问账号服务要中转分配，再重连），不显示任何地址 */
 function NetworkDetails() {
   const t = useT();
   const status = useStore(serverStatus);
   const server = useStore((s) => s.server);
   const problem = useStore((s) => s.serverProblem);
   const app = useStore((s) => s.app);
+  const [retrying, setRetrying] = useState(false);
+  const retry = async () => {
+    if (retrying) return;
+    setRetrying(true);
+    try {
+      // 先问账号服务要一次中转服务器的分配：变了就重启生效；没变就立即重连（不等退避）
+      const changed = await api.relayRefresh().catch(() => false);
+      if (changed) await api.restartApp().catch(() => {});
+      else await api.controllerRetry().catch(() => {});
+    } finally {
+      setRetrying(false);
+    }
+  };
   return (
     <div className="am-net-body">
       {problem && status !== "connected" && (
@@ -223,6 +236,12 @@ function NetworkDetails() {
           <IconWarn size={15} />
           <span>{t("server.notSet")}</span>
         </div>
+      )}
+
+      {status !== "connected" && (
+        <button type="button" className="am-retry" disabled={retrying} onClick={() => void retry()}>
+          {t(retrying ? "server.retryingNow" : "server.retry")}
+        </button>
       )}
     </div>
   );

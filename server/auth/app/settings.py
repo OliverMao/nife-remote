@@ -25,6 +25,7 @@
 | `NIFE_REMOTE_AUTH_WEB_URL` | 空 | 网页控制台（`client/web`）的 HTTPS 地址；设了之后小程序才能打开手机控制页 |
 | `NIFE_REMOTE_LAUNCH_SECRET` | 空 | 账号服务和网页控制台共享的启动令牌密钥；空 = 不签令牌（网页控制台没密码时也能用） |
 | `NIFE_REMOTE_AUTH_LAUNCH_TTL` | `120` | 手机控制启动链接的有效期（秒） |
+| `NIFE_REMOTE_AUTH_ADMIN_PASSWORD` | 空 | 管理后台（`/admin`）的登录密码：能看所有账号和设备、手动改绑 / 解绑；空 = 后台关闭 |
 """
 
 from __future__ import annotations
@@ -58,6 +59,7 @@ class Settings:
     web_url: str = ""
     launch_secret: str = ""
     launch_ttl: int = 120
+    admin_password: str = ""
 
     @property
     def registration_open(self) -> bool:
@@ -133,4 +135,5 @@ def load() -> Settings:
         web_url=(os.environ.get("NIFE_REMOTE_AUTH_WEB_URL") or "").strip().rstrip("/"),
         launch_secret=(os.environ.get("NIFE_REMOTE_LAUNCH_SECRET") or "").strip(),
         launch_ttl=_int("NIFE_REMOTE_AUTH_LAUNCH_TTL", 120),
+        admin_password=(os.environ.get("NIFE_REMOTE_AUTH_ADMIN_PASSWORD") or "").strip(),
     )

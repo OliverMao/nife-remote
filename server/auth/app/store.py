@@ -578,6 +578,88 @@ class AccountStore:
             self.mark_dirty()
             return target.device_entries()
 
+    # ── 管理后台（/admin）：跨账号看设备、手动改绑 / 解绑 ──
+
+    def list_users(self) -> list[User]:
+        """所有账号（管理后台的账户列表用；给界面看的字段由调用方自己挑，盐 never 出去）"""
+        with self._lock:
+            return list(self._users)
+
+    def list_devices(self) -> list[dict[str, Any]]:
+        """所有账号下的所有设备：控制码、归属账号、名字 / 系统、在线状态。
+
+        在线的算法和 `device_entries` 一致（心跳 / WebSocket 报到算，超过 `ONLINE_TTL` 算离线）。
+        """
+        now = int(time.time())
+        with self._lock:
+            out: list[dict[str, Any]] = []
+            for u in self._users:
+                for code in u.devices:
+                    info = u.device_info.get(code) or {}
+                    out.append(
+                        {
+                            "code": code,
+                            "ownerId": u.id,
+                            "ownerName": u.name,
+                            "name": info.get("name", ""),
+                            "os": info.get("os", ""),
+                            "online": now - u.device_seen.get(code, 0) < ONLINE_TTL,
+                            "hasKey": bool(u.device_keys.get(code)),
+                        }
+                    )
+            return out
+
+    def admin_bind(self, user_id: str, code: str) -> tuple[User, str | None]:
+        """管理后台改绑：把控制码绑到指定账号。
+
+        * 码已经属于别的账号：从那边摘下来（公钥、心跳、名字跟着设备走——同一台机器），挂到新账号；
+        * 码还没有任何账号认领：当作新登记一台（名字和系统等设备下次报到时补上）；
+        * 码已经在这个账号里：什么都不动。
+
+        返回 `(新账号, 原账号 id)`；原账号不存在或码非法报 `StoreError`。
+        """
+        code = require_code(code)
+        with self._lock:
+            target = next((u for u in self._users if u.id == user_id), None)
+            if target is None:
+                raise StoreError("no_such_user", "no such account on this server")
+            owner = next((u for u in self._users if code in u.devices), None)
+            old_id = owner.id if owner is not None else None
+            keys = seen = info = None
+            if owner is not None:
+                owner.devices.remove(code)
+                keys = owner.device_keys.pop(code, None)
+                seen = owner.device_seen.pop(code, None)
+                info = owner.device_info.pop(code, None)
+            if code not in target.devices:
+                target.devices.append(code)
+            if keys is not None:
+                target.device_keys[code] = keys
+            if seen is not None:
+                target.device_seen[code] = seen
+            if info is not None:
+                target.device_info[code] = info
+            self._write()
+            return target, old_id
+
+    def admin_unbind(self, code: str) -> User | None:
+        """管理后台解绑：把控制码从它现在的账号里摘掉（没有账号认领就报错）。
+
+        公钥、心跳、名字一起清掉——和账号自己 `DELETE /auth/devices/<code>` 的效果一样，
+        只是不需要那个账号的登录凭证。设备下次登录会自己登记回来。
+        """
+        code = require_code(code)
+        with self._lock:
+            owner = next((u for u in self._users if code in u.devices), None)
+            if owner is None:
+                raise StoreError("device_not_found", "no account has this device code")
+            owner.devices.remove(code)
+            owner.device_keys.pop(code, None)
+            owner.device_seen.pop(code, None)
+            owner.device_info.pop(code, None)
+            self._write()
+            return owner
+
     def trust_controller(self, user: User, key: str) -> User:
         """把一个控制端公钥登记到这个账号（网页控制台 / 手机页），同账号被控端会信任它。
 

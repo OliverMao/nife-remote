@@ -18,6 +18,11 @@ PATCH /auth/devices/<code>  Bearer <token> {key?, name?, os?} → {devices}（�
 DELETE /auth/devices/<code> Bearer <token>               → {devices}（只移除这一台）
 POST /auth/heartbeat  Bearer <token> {code, name?, os?}  → {devices}
 WS   /auth/ws         Authorization: Bearer <token>      ← 设备报到（见下；老客户端仍可用 ?token=）
+POST /admin/login     {password}                          → {token, expiresIn}（管理后台登录，见 admin.py）
+GET  /admin                                           → 管理后台页面（HTML）
+GET  /admin/api/overview|accounts|devices             → 后台数据（X-Admin-Token 请求头）
+POST /admin/api/bind    X-Admin-Token {code, accountId} → {ok}（改绑 / 新绑一台）
+POST /admin/api/unbind  X-Admin-Token {code}            → {ok}（解绑）
 GET  /relay                                     → {relay: {address, fingerprint}}
 GET  /health                                    → {ok: true, users: n, version}
 ```
@@ -76,6 +81,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hmac
 import json
 import time
 import logging
@@ -85,10 +91,11 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import Depends, FastAPI, Header, Request, Response, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
+from . import admin
 from . import settings as settings_mod
 from . import launch
 from .presence import HUB
@@ -96,7 +103,7 @@ from .qrlogin import QrError, QrStore, Ticket
 from .store import AccountStore, StoreError, User, normalize_codes, normalize_key
 from .wechat import WeChatError, code_to_session, mini_program_code
 
-VERSION = "0.0.4"
+VERSION = "0.0.5"
 logger = logging.getLogger("nife-remote-auth")
 LOGIN_FAIL_WINDOW = 60
 LOGIN_FAIL_LIMIT = 10
@@ -115,6 +122,8 @@ store = AccountStore(
 )
 # 扫码登录的票据只在内存里（账号服务只有一个 worker，进程重启后重新扫码即可）
 QR = QrStore(settings.qr_ttl, settings.qr_per_minute)
+# 管理后台的登录态（内存里，见 app/admin.py）
+ADMIN = admin.AdminSessions()
 
 
 async def _flush_loop(stopping: asyncio.Event) -> None:
@@ -316,6 +325,8 @@ async def store_error_handler(request: Request, exc: StoreError) -> JSONResponse
         "device_not_in_account": 403,
         "device_taken": 409,
         "bad_device": 400,
+        "device_not_found": 404,
+        "admin_disabled": 403,
     }.get(exc.code, 400)
     return error(status, exc.code, exc.message)
 
@@ -787,3 +798,108 @@ def heartbeat(body: Heartbeat, user: User = Depends(current_user)):
     """设备报到（每 30 秒一次）：其它设备据此看到它在线；带上了名字就顺便更新名字。"""
     store.heartbeat(user, body.code, name=body.name, os_name=body.os)
     return devices_payload(user)
+
+
+# ───────────────────────── 管理后台（/admin） ─────────────────────────
+
+def _admin_session(x_admin_token: str | None = Header(default=None)) -> None:
+    """后台的登录态检查：没配密码就是功能关闭；登录态不对是 401"""
+    if not settings.admin_password:
+        raise StoreError("admin_disabled", "the admin dashboard is not configured on this server")
+    if not ADMIN.check(x_admin_token):
+        raise StoreError("bad_token", "the admin session is no longer valid, sign in again")
+
+
+class AdminLogin(BaseModel):
+    password: str = Field(..., description="管理后台密码（NIFE_REMOTE_AUTH_ADMIN_PASSWORD）")
+
+
+@app.post("/admin/login")
+def admin_login(body: AdminLogin, request: Request):
+    if not settings.admin_password:
+        raise StoreError("admin_disabled", "the admin dashboard is not configured on this server")
+    if _too_many(request):
+        raise StoreError("too_many_attempts", "too many attempts, try again in a minute")
+    if not hmac.compare_digest(body.password or "", settings.admin_password):
+        _note_failure(request)
+        raise StoreError("wrong_password", "wrong admin password")
+    return {"token": ADMIN.issue(), "expiresIn": admin.ADMIN_TTL}
+
+
+@app.post("/admin/logout")
+def admin_logout(x_admin_token: str | None = Header(default=None)):
+    ADMIN.revoke(x_admin_token)
+    return {"ok": True}
+
+
+@app.get("/admin/api/overview")
+def admin_overview(_: None = Depends(_admin_session)):
+    devices = store.list_devices()
+    return {
+        "users": store.user_count,
+        "devices": len(devices),
+        "online": sum(1 for d in devices if d["online"]),
+        "relay": settings.relay_address or None,
+        "fingerprint": settings.relay_fingerprint or None,
+        "registration": settings.registration,
+        "wechat": {"configured": settings.wechat_configured, "mock": settings.wechat_mock},
+    }
+
+
+@app.get("/admin/api/accounts")
+def admin_accounts(_: None = Depends(_admin_session)):
+    """所有账号（只给界面看的字段：盐和摘要 never 出去）"""
+    return {
+        "accounts": [
+            {
+                "id": u.id,
+                "name": u.name,
+                "nickname": u.nickname or None,
+                "wechat": bool(u.openid),
+                "hasPassword": u.has_password,
+                "deviceCount": len(u.devices),
+                "createdAt": u.created_at,
+            }
+            for u in store.list_users()
+        ]
+    }
+
+
+@app.get("/admin/api/devices")
+def admin_devices(_: None = Depends(_admin_session)):
+    return {"devices": store.list_devices()}
+
+
+class AdminBind(BaseModel):
+    code: str = Field(..., description="设备控制码（6 位）")
+    accountId: str = Field(..., description="要绑到的账号 id")
+
+
+@app.post("/admin/api/bind")
+async def admin_bind(body: AdminBind, _: None = Depends(_admin_session)):
+    """手动指定绑定：把控制码绑到指定账号（原来属于别的账号就先从那边摘掉）。"""
+    target, old_id = store.admin_bind(body.accountId, body.code)
+    # 新旧两个账号的客户端下次连上来都刷新设备列表（推送见 notify）
+    if old_id and old_id != target.id:
+        await notify(old_id, "admin_bind")
+    await notify(target.id, "admin_bind")
+    return {"ok": True}
+
+
+class AdminUnbind(BaseModel):
+    code: str = Field(..., description="设备控制码（6 位）")
+
+
+@app.post("/admin/api/unbind")
+async def admin_unbind(body: AdminUnbind, _: None = Depends(_admin_session)):
+    owner = store.admin_unbind(body.code)
+    if owner is not None:
+        await notify(owner.id, "admin_unbind")
+    return {"ok": True}
+
+
+@app.get("/admin", include_in_schema=False)
+def admin_page():
+    if not settings.admin_password:
+        raise StoreError("admin_disabled", "the admin dashboard is not configured on this server")
+    return HTMLResponse(admin.page_html())

@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt, future};
 use nife_remote_link::console::{self, MAX_MESSAGE, Setup, WsMessage};
+use nife_remote_link::controller::ControllerService;
 use tauri::{AppHandle, Manager};
 use tokio::net::{TcpListener, TcpStream};
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
@@ -114,12 +115,22 @@ async fn connection(tcp: TcpStream, gate: Arc<Gate>, app: AppHandle) {
     let Some(identity) = state.services.lock().unwrap().controller.clone() else {
         return;
     };
+    // 界面的"重试"（见 lib.rs 的 controller_retry）：记下这条连接的控制端服务，重试时叫醒它立即重连
+    let app_for_svc = app.clone();
     let setup = Setup {
         link: config::link(),
         identity,
         info: serde_json::to_value(crate::app_info()).unwrap_or_default(),
         report: Some(status::controller_reporter(&state.hub)),
         clipboard: Some(|| Box::new(clipboard::ClipSync::new())),
+        on_service: Some(Arc::new(move |svc: Arc<ControllerService>| {
+            app_for_svc
+                .state::<AppState>()
+                .console_svcs
+                .lock()
+                .unwrap()
+                .push(Arc::downgrade(&svc));
+        })),
     };
     let socket = ws
         .with(|m| future::ready(Ok::<_, tungstenite::Error>(to_tungstenite(m))))

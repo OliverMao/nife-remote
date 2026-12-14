@@ -61,6 +61,13 @@ pub fn run(args: &[String]) -> i32 {
         warn!("can't create config.toml: {e:#}");
     }
     config::keep_file();
+    // 启动时先问账号服务要一次中转服务器（失败保留 config.toml 里的旧值）：
+    // 被控端每次启动都用上最新分的中转。配置文件只有这里（SYSTEM）写得动安装目录，
+    // 托盘那份由它自己启动时问（见 lib.rs 的 run）
+    let auth = crate::accounts::base_url();
+    if !auth.is_empty() {
+        let _ = tauri::async_runtime::block_on(async { crate::relay::resolve(&auth).await });
+    }
     let hub = status::new_hub();
     let host = HostService::start(hub.clone());
     let agent = super::ipc::Agent {

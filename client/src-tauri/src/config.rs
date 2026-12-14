@@ -217,18 +217,43 @@ fn parse(text: &str) -> Result<Settings> {
     Ok(s)
 }
 
+/// 本次运行里账号服务刚分的中转服务器（内存值，见 [`crate::relay`]）：
+/// Windows 安装版里托盘写不了安装目录的 config.toml（只有服务里的被控端写得动，见 `winsvc`），
+/// 分配的值先记在这里供本进程的连接使用；写得动文件时两处一致。
+static RELAY_OVERRIDE: Mutex<Option<(String, String)>> = Mutex::new(None);
+
+/// 记下账号服务分配的中转服务器（内存值，本进程的连接马上生效）
+pub fn set_relay_override(server: &str, fp: &str) {
+    *RELAY_OVERRIDE.lock().unwrap() = Some((server.trim().to_string(), fp.trim().to_string()));
+}
+
+/// 现在生效的中转服务器地址和指纹：内存值（[`set_relay_override`]）优先，没有就读配置文件
+pub fn relay_now() -> (String, String) {
+    if let Some(v) = RELAY_OVERRIDE.lock().unwrap().clone() {
+        return v;
+    }
+    let s = settings();
+    (s.server.clone(), s.server_fp.clone())
+}
+
+/// 配置过中转服务器没有：账号服务分过（内存值），或者配置文件/构建里有（见 [`server_configured`]）
+pub fn configured() -> bool {
+    RELAY_OVERRIDE.lock().unwrap().is_some() || server_configured()
+}
+
 /// 连接中转服务器用的配置：服务器地址与指纹，加上本机名称（被控端和控制端共用）
 pub fn link() -> Arc<LinkConfig> {
     static LINK: LazyLock<Arc<LinkConfig>> = LazyLock::new(|| {
-        let s = settings();
+        // 账号服务刚分的（内存值）优先：安装版里托盘写不了 config.toml，连接按内存值走
+        let (server, fp) = relay_now();
         let (name, os) = crate::sysinfo::host_identity();
-        let configured = server_configured();
-        let link = LinkConfig::new(s.server.clone(), &s.server_fp, name.clone(), os.clone())
+        let configured = configured();
+        let link = LinkConfig::new(server.clone(), &fp, name.clone(), os.clone())
             .unwrap_or_else(|e| {
                 // 指纹写错了：不能因此就不校验证书。用一个不可能对得上的指纹，连接时报“证书指纹不匹配”
                 error!("config.toml: invalid server_fp ({e:#}), refusing to connect");
                 LinkConfig {
-                    server: s.server.clone(),
+                    server,
                     trust: Trust::Pinned([0; 32]),
                     name,
                     os,

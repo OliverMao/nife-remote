@@ -118,6 +118,10 @@ class DesktopConsole extends ConsoleLink implements Backend {
     return invoke<boolean>("relay_refresh");
   }
 
+  controllerRetry() {
+    return invoke<void>("controller_retry");
+  }
+
   restartApp() {
     return invoke<void>("restart_app");
   }

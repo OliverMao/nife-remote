@@ -95,6 +95,9 @@ pub struct Setup {
     /// 桌面版：本服务同步这台电脑的剪贴板，每个会话一个（[`Frontend::Desktop`]）。
     /// `None`：控制台自己同步（浏览器，[`Frontend::Browser`]）
     pub clipboard: Option<fn() -> Box<dyn ClipboardSync>>,
+    /// 控制端服务起来之后交给宿主：桌面版存起来，界面的"重试"命令用它
+    /// 立即重连一次中转服务器（见 [`ControllerService::retry_now`]）。网页版不需要（`None`）
+    pub on_service: Option<Arc<dyn Fn(Arc<ControllerService>) + Send + Sync>>,
 }
 
 /// 控制台发来的二进制画面确认 `1u8 | sid u32 LE | seq u32 LE` → `(sid, seq)`
@@ -243,14 +246,18 @@ where
             let _ = out.json(&Out::HostOnline { code });
         })
     };
+    let svc = Arc::new(ControllerService::start(
+        setup.link,
+        Handle::current(),
+        report,
+        host_online,
+        setup.identity,
+    ));
+    if let Some(hook) = &setup.on_service {
+        hook(svc.clone());
+    }
     let mut console = Console {
-        svc: Arc::new(ControllerService::start(
-            setup.link,
-            Handle::current(),
-            report,
-            host_online,
-            setup.identity,
-        )),
+        svc,
         out,
         info: setup.info,
         clipboard: setup.clipboard,

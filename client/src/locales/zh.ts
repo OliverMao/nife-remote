@@ -71,6 +71,8 @@ export default {
   "server.address": "服务器地址",
   "server.retrying": "正在自动重试…",
   "server.retryLater": "稍后会自动重试",
+  "server.retry": "重试",
+  "server.retryingNow": "重试中…",
   "server.notSet": "还没连上服务器：连上之后才能远程控制，这里不用设置",
 
   // 设置（标签栏右侧的齿轮）

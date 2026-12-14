@@ -84,7 +84,7 @@ use bytes::Bytes;
 use quinn::{Connection, Endpoint};
 use serde::{Deserialize, Serialize};
 use tokio::runtime::Handle;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, Notify};
 use tokio::task::{AbortHandle, JoinHandle};
 use tracing::{debug, info, warn};
 
@@ -282,6 +282,8 @@ struct Inner {
     next_req: AtomicU32,
     next_sid: AtomicU32,
     host_online: HostOnline,
+    /// 手动重试（[`ControllerService::retry_now`]）：打断到中转服务器的退避等待
+    wake: Arc<Notify>,
 }
 
 pub struct ControllerService {
@@ -328,6 +330,7 @@ impl ControllerService {
         host_online: HostOnline,
         identity: Identity,
     ) -> Self {
+        let wake = Arc::new(Notify::new());
         let inner = Arc::new(Inner {
             cfg,
             identity,
@@ -337,9 +340,15 @@ impl ControllerService {
             next_req: AtomicU32::new(0),
             next_sid: AtomicU32::new(0),
             host_online,
+            wake: wake.clone(),
         });
         let task = rt.spawn(run(inner.clone(), report));
         Self { inner, task }
+    }
+
+    /// 立即重连一次中转服务器（界面的"重试"按钮）：不等退避，从最短的延迟重新开始
+    pub fn retry_now(&self) {
+        self.inner.wake.notify_one();
     }
 
     /// 连接控制码为 `code` 的被控端（用户输入的样子，允许空格 / 短横线）。
@@ -706,7 +715,7 @@ async fn run(inner: Arc<Inner>, report: Report) {
         });
         return;
     }
-    let mut reconnect = Reconnect::new(report.clone());
+    let mut reconnect = Reconnect::with_wake(report.clone(), inner.wake.clone());
     loop {
         reconnect.begin();
         // 控制端不会主动要求重连：控制流正常结束也算掉线

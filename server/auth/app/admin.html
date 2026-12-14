@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nife Remote 管理后台</title>
+<link rel="icon" href="data:," />
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #12151c;
+    --panel-2: #171b24;
+    --line: rgba(255, 255, 255, 0.08);
+    --line-2: rgba(255, 255, 255, 0.14);
+    --text: #e8eaf0;
+    --text-2: rgba(255, 255, 255, 0.62);
+    --text-3: rgba(255, 255, 255, 0.42);
+    --accent: #6b4ae8;
+    --good: #2fb457;
+    --bad: #ff5d6c;
+    --warn: #b8791a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 13px/1.6 system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+  }
+  button, input, select {
+    font: inherit;
+    color: inherit;
+    background: var(--panel-2);
+    border: 1px solid var(--line-2);
+    border-radius: 8px;
+    padding: 6px 10px;
+  }
+  button { cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); }
+  input:focus, select:focus { outline: 1px solid var(--accent); }
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 20px 16px 60px; }
+  /* ── 登录 ── */
+  .login {
+    max-width: 340px;
+    margin: 18vh auto 0;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 26px 24px;
+  }
+  .login h1 { font-size: 16px; margin: 0 0 4px; }
+  .login p { color: var(--text-2); margin: 0 0 16px; }
+  .login input { width: 100%; margin-bottom: 12px; }
+  .login button { width: 100%; }
+  /* ── 顶栏 ── */
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+  }
+  .top h1 { font-size: 15px; margin: 0 8px 0 0; }
+  .chip {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 3px 12px;
+    color: var(--text-2);
+  }
+  .chip b { color: var(--text); font-weight: 600; }
+  .spacer { flex: 1; }
+  /* ── 面板 / 表格 ── */
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px;
+    margin-bottom: 16px;
+  }
+  .panel h2 { font-size: 13px; margin: 0 0 10px; color: var(--text-2); font-weight: 600; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 7px 8px; border-top: 1px solid var(--line); }
+  th { color: var(--text-3); font-weight: 500; border-top: none; }
+  td.num { font-variant-numeric: tabular-nums; }
+  .dot {
+    display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+    background: var(--text-3); margin-right: 6px; vertical-align: 1px;
+  }
+  .dot.on { background: var(--good); }
+  .dim { color: var(--text-2); }
+  .mono { font-family: ui-monospace, Consolas, monospace; }
+  .acts { display: flex; gap: 6px; }
+  .acts button { padding: 3px 10px; }
+  .banner {
+    background: rgba(255, 93, 108, 0.1);
+    border: 1px solid rgba(255, 93, 108, 0.35);
+    color: #ffa3ac;
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+  }
+  .banner.ok {
+    background: rgba(47, 180, 87, 0.1);
+    border-color: rgba(47, 180, 87, 0.35);
+    color: #7ce2a0;
+  }
+  .empty { color: var(--text-3); padding: 10px 4px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+"use strict";
+const TOKEN_KEY = "nife-admin-token";
+const $ = (sel) => document.querySelector(sel);
+const app = $("#app");
+
+const state = {
+  token: sessionStorage.getItem(TOKEN_KEY) || "",
+  accounts: [],
+  devices: [],
+  overview: null,
+  filter: "",
+  editing: null, // 正在改绑的控制码
+  busy: false,
+};
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[c]);
+}
+
+function token() {
+  return state.token;
+}
+
+/** 带登录态调后台接口；401 就回登录页 */
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "Content-Type": "application/json", "X-Admin-Token": token(), ...(opts.headers || {}) },
+  });
+  let body = null;
+  try { body = await res.json(); } catch { /* 没有 body */ }
+  if (res.status === 401) {
+    state.token = "";
+    sessionStorage.removeItem(TOKEN_KEY);
+    renderLogin();
+    throw new Error("登录态失效，请重新登录");
+  }
+  if (!res.ok) {
+    throw new Error(body && body.error ? body.error.message : `请求失败（${res.status}）`);
+  }
+  return body;
+}
+
+let banner = null; // {text, ok}
+
+function showBanner(text, ok = false) {
+  banner = { text, ok };
+  render();
+}
+
+function fmtTime(ts) {
+  if (!ts) return "—";
+  const d = new Date(ts * 1000);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// ── 登录 ──
+
+function renderLogin() {
+  app.innerHTML = `
+    <div class="login">
+      <h1>Nife Remote 管理后台</h1>
+      <p>输入管理员密码（NIFE_REMOTE_AUTH_ADMIN_PASSWORD）</p>
+      <input id="pw" type="password" placeholder="管理员密码" autocomplete="current-password" />
+      <button class="primary" id="go">登录</button>
+      <div id="err"></div>
+    </div>`;
+  const go = async () => {
+    const pw = $("#pw").value;
+    try {
+      const r = await fetch("/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: pw }),
+      });
+      const body = await r.json();
+      if (!r.ok) throw new Error(body && body.error ? body.error.message : `登录失败（${r.status}）`);
+      state.token = body.token;
+      sessionStorage.setItem(TOKEN_KEY, body.token);
+      await load();
+    } catch (e) {
+      $("#err").innerHTML = `<div class="banner" style="margin-top:12px">${esc(e.message)}</div>`;
+    }
+  };
+  $("#go").onclick = go;
+  $("#pw").onkeydown = (e) => { if (e.key === "Enter") void go(); };
+  $("#pw").focus();
+}
+
+// ── 数据 ──
+
+async function load() {
+  const [overview, accounts, devices] = await Promise.all([
+    api("/admin/api/overview"),
+    api("/admin/api/accounts"),
+    api("/admin/api/devices"),
+  ]);
+  state.overview = overview;
+  state.accounts = accounts.accounts;
+  state.devices = devices.devices;
+  render();
+}
+
+function refresh() {
+  return load().catch((e) => {
+    if (state.token) showBanner(e.message);
+  });
+}
+
+// ── 渲染 ──
+
+function accountOptions(selected) {
+  return state.accounts
+    .map((a) => {
+      const label = a.nickname ? `${a.name}（${a.nickname}）` : a.name;
+      return `<option value="${esc(a.id)}"${a.id === selected ? " selected" : ""}>${esc(label)}</option>`;
+    })
+    .join("");
+}
+
+function render() {
+  if (!state.token) return renderLogin();
+  const o = state.overview || {};
+  const query = state.filter.trim().toLowerCase();
+  const devices = state.devices.filter(
+    (d) =>
+      !query ||
+      d.code.includes(query) ||
+      (d.name || "").toLowerCase().includes(query) ||
+      (d.os || "").toLowerCase().includes(query) ||
+      (d.ownerName || "").toLowerCase().includes(query)
+  );
+  app.innerHTML = `
+    <div class="top">
+      <h1>Nife Remote 管理后台</h1>
+      <span class="chip">账号 <b>${o.users ?? "–"}</b></span>
+      <span class="chip">设备 <b>${o.devices ?? "–"}</b></span>
+      <span class="chip">在线 <b>${o.online ?? "–"}</b></span>
+      <span class="chip">中转 <b class="mono">${esc(o.relay || "未分配")}</b></span>
+      <span class="spacer"></span>
+      <button id="refresh">刷新</button>
+      <button id="logout">退出</button>
+    </div>
+    ${banner ? `<div class="banner${banner.ok ? " ok" : ""}">${esc(banner.text)}</div>` : ""}
+    <div class="panel">
+      <h2>设备（手动指定设备和账户的绑定）</h2>
+      <div class="row">
+        <input id="q" placeholder="过滤：控制码 / 名字 / 系统 / 账号" value="${esc(state.filter)}" style="width:260px" />
+        <span class="spacer"></span>
+        <input id="new-code" class="mono" placeholder="新控制码（6 位）" style="width:130px" />
+        <select id="new-account">${accountOptions("")}</select>
+        <button id="bind-new">绑定新设备</button>
+      </div>
+      ${devices.length === 0 ? `<div class="empty">没有设备${query ? `（过滤：${esc(state.filter)}）` : ""}</div>` : `
+      <table>
+        <tr><th>控制码</th><th>名字 / 系统</th><th>状态</th><th>归属账号</th><th></th></tr>
+        ${devices.map((d) => deviceRow(d)).join("")}
+      </table>`}
+    </div>
+    <div class="panel">
+      <h2>账号</h2>
+      <table>
+        <tr><th>名称</th><th>身份</th><th>设备数</th><th>创建时间</th></tr>
+        ${state.accounts.map((a) => `
+        <tr>
+          <td class="mono">${esc(a.name)}</td>
+          <td class="dim">${a.wechat ? `微信${a.nickname ? " · " + esc(a.nickname) : ""}` : a.hasPassword ? "密码" : "—"}</td>
+          <td class="num">${a.deviceCount}</td>
+          <td class="dim num">${fmtTime(a.createdAt)}</td>
+        </tr>`).join("")}
+      </table>
+    </div>`;
+  $("#refresh").onclick = () => void refresh();
+  $("#logout").onclick = () => {
+    api("/admin/logout", { method: "POST" }).catch(() => {});
+    state.token = "";
+    sessionStorage.removeItem(TOKEN_KEY);
+    renderLogin();
+  };
+  const q = $("#q");
+  q.oninput = () => { state.filter = q.value; render(); const n = $("#q"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
+  $("#bind-new").onclick = bindNew;
+  document.querySelectorAll("[data-act]").forEach((btn) => {
+    btn.onclick = () => void rowAction(btn.dataset.act, btn.dataset.code);
+  });
+}
+
+function deviceRow(d) {
+  if (state.editing === d.code) {
+    return `
+    <tr>
+      <td class="mono">${esc(d.code)}</td>
+      <td colspan="2" class="dim">${esc(d.name || "—")} / ${esc(d.os || "—")}</td>
+      <td>
+        <select data-sel="${esc(d.code)}">${accountOptions(d.ownerId)}</select>
+      </td>
+      <td class="acts">
+        <button class="primary" data-act="rebind" data-code="${esc(d.code)}">确定改绑</button>
+        <button data-act="cancel" data-code="${esc(d.code)}">取消</button>
+      </td>
+    </tr>`;
+  }
+  return `
+  <tr>
+    <td class="mono">${esc(d.code)}</td>
+    <td class="dim">${esc(d.name || "—")} / ${esc(d.os || "—")}</td>
+    <td><span class="dot${d.online ? " on" : ""}"></span>${d.online ? "在线" : "离线"}</td>
+    <td>${esc(d.ownerName)}</td>
+    <td class="acts">
+      <button data-act="edit" data-code="${esc(d.code)}">改绑</button>
+      <button data-act="unbind" data-code="${esc(d.code)}">解绑</button>
+    </td>
+  </tr>`;
+}
+
+async function bindNew() {
+  const code = $("#new-code").value.trim();
+  const accountId = $("#new-account").value;
+  if (!/^[1-9]\d{5}$/.test(code)) return showBanner("控制码要是 6 位数字、不以 0 开头");
+  if (!accountId) return showBanner("先选一个账号");
+  await act(`/admin/api/bind`, { code, accountId }, `设备 ${code} 已绑定`);
+  $("#new-code").value = "";
+}
+
+async function rowAction(action, code) {
+  if (action === "cancel") {
+    state.editing = null;
+    render();
+    return;
+  }
+  if (action === "edit") {
+    state.editing = code;
+    render();
+    return;
+  }
+  if (action === "rebind") {
+    const sel = document.querySelector(`select[data-sel="${code}"]`);
+    const accountId = sel.value;
+    state.editing = null;
+    await act("/admin/api/bind", { code, accountId }, `设备 ${code} 已改绑`);
+    return;
+  }
+  if (action === "unbind") {
+    const d = state.devices.find((x) => x.code === code);
+    if (!confirm(`把设备 ${code}${d ? `（${d.ownerName}）` : ""} 从账号里解绑？它下次登录会自己登记回来。`)) return;
+    await act("/admin/api/unbind", { code }, `设备 ${code} 已解绑`);
+  }
+}
+
+async function act(path, body, okText) {
+  if (state.busy) return;
+  state.busy = true;
+  try {
+    await api(path, { method: "POST", body: JSON.stringify(body) });
+    state.busy = false;
+    banner = null;
+    await load();
+    showBanner(okText, true);
+    setTimeout(() => { banner = null; render(); }, 4000);
+  } catch (e) {
+    state.busy = false;
+    showBanner(e.message);
+  }
+}
+
+// ── 启动 ──
+
+(async () => {
+  if (!state.token) return renderLogin();
+  try {
+    await load();
+    setInterval(() => { if (state.token && document.visibilityState === "visible") void refresh(); }, 20000);
+  } catch (e) {
+    if (state.token) renderLogin();
+  }
+})();
+</script>
+</body>
+</html>

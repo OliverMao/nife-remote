@@ -20,3 +20,5 @@ os.environ["NIFE_REMOTE_AUTH_WX_APPID"] = "wx_test_appid"
 os.environ["NIFE_REMOTE_AUTH_WX_SECRET"] = "mock-secret"
 os.environ["NIFE_REMOTE_AUTH_WEB_URL"] = "https://console.test"
 os.environ["NIFE_REMOTE_LAUNCH_SECRET"] = "test-launch-secret"
+# 管理后台（/admin）在测试里是开着的：密码只在本测试会话里用
+os.environ["NIFE_REMOTE_AUTH_ADMIN_PASSWORD"] = "test-admin-password"

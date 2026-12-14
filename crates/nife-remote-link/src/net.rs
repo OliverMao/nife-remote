@@ -37,6 +37,7 @@ use rustls::crypto::CryptoProvider;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use tracing::{info, warn};
 
@@ -571,11 +572,14 @@ impl ServerCertVerifier for PinnedVerifier {
 /// ```
 ///
 /// 带抖动的指数退避（0.5 → 10 秒）；连上后稳定超过 20 秒再断开就从头开始；
-/// 版本不一致这类重试也没用的问题每分钟才重试一次。
+/// 版本不一致这类重试也没用的问题每分钟才重试一次。退避等待期间可以用 `wake`
+/// 手动叫醒立即重试（界面的"重试"按钮，见 [`Reconnect::with_wake`]）。
 pub struct Reconnect {
     report: Report,
     delay: Duration,
     started: Instant,
+    /// 手动重试的信号：`notify_one` 打断 [`Reconnect::end`] 里的退避等待
+    wake: Arc<Notify>,
 }
 
 impl Reconnect {
@@ -585,10 +589,17 @@ impl Reconnect {
     const FATAL: Duration = Duration::from_secs(60);
 
     pub fn new(report: Report) -> Self {
+        Self::with_wake(report, Arc::new(Notify::new()))
+    }
+
+    /// 和 [`Reconnect::new`] 一样，但退避等待用外面给的 `wake`：调用方留一份，
+    /// 通知它就能让"等退避再重试"立即发生（比如界面的"重试"按钮）
+    pub fn with_wake(report: Report, wake: Arc<Notify>) -> Self {
         Self {
             report,
             delay: Self::FIRST,
             started: Instant::now(),
+            wake,
         }
     }
 
@@ -619,7 +630,14 @@ impl Reconnect {
             d + Duration::from_millis(rand::random_range(0..=d.as_millis() as u64 / 4))
         };
         (self.report)(ServerState::Disconnected { reason });
-        tokio::time::sleep(wait).await;
+        // 等退避的时候允许手动重试插进来：被叫醒就不等这么久，从最短的延迟重新开始
+        let wake = self.wake.clone();
+        tokio::select! {
+            _ = tokio::time::sleep(wait) => {}
+            _ = wake.notified() => {
+                self.delay = Self::FIRST;
+            }
+        }
     }
 }
 

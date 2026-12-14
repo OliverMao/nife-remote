@@ -8,7 +8,8 @@
 //! 之后所有连接都按配置走。这样客户端界面上只有"账号服务地址"一个输入框；
 //! 以后要做多线路、按账号分配不同中转、灰度换服务器，都只改账号服务，客户端不用动。
 //!
-//! 拉不到的时候（离线、账号服务挂了）**保留上一次成功拿到的值**：已经配好的客户端照样能连，
+//! 每次启动都会问一次；连不上中转、或者界面里点"重试"时也会再问。拉不到的时候
+//! （离线、账号服务挂了）**保留上一次成功拿到的值**：已经配好的客户端照样能连，
 //! 只是没法换新的中转服务器。
 
 use std::time::Duration;
@@ -37,7 +38,7 @@ struct Envelope {
 }
 
 impl Relay {
-    /// 写进 `config.toml` 的 `server`：账号服务给什么就用什么
+    /// 写进 `config.toml` 的 `[relay]`：账号服务给什么就用什么
     pub fn address(&self) -> String {
         self.address.trim().to_string()
     }
@@ -79,7 +80,12 @@ pub async fn fetch(auth: &str) -> Result<Relay> {
     Ok(relay)
 }
 
-/// 问一次，然后写进配置（`server` / `server_fp`）。失败时只记日志，保留原来的值
+/// 问一次，然后给本进程用上、写进配置（`[relay]`）。失败时只记日志，保留原来的值。
+///
+/// 分配的值先记在内存里（[`config::set_relay_override`]，连接马上生效），再试着写进
+/// `config.toml`：Windows 安装版里托盘写不了安装目录（只有服务里的被控端写得动，
+/// 见 `winsvc::agent`），写不进去不算失败——本次运行照样用新值，被控端那边由它自己
+/// 启动时再问一次。
 pub async fn resolve(auth: &str) -> Option<Relay> {
     match fetch(auth).await {
         Ok(relay) => {
@@ -88,9 +94,12 @@ pub async fn resolve(auth: &str) -> Option<Relay> {
                 warn!("the account service returned an unusable relay ({address}): {e:#}");
                 return None;
             }
+            config::set_relay_override(&address, &relay.fingerprint);
             if config::save_server(&address, &relay.fingerprint).is_err() {
-                warn!("can't save the relay assigned by the account service ({address})");
-                return None;
+                warn!(
+                    "can't save the relay assigned by the account service ({address}) \
+                     into config.toml; using it for this run only"
+                );
             }
             info!(relay = %address, "relay server assigned by the account service");
             Some(relay)

@@ -68,6 +68,8 @@ const en: Record<MsgKey, Msg> = {
   "server.address": "Server address",
   "server.retrying": "Retrying automatically…",
   "server.retryLater": "Will retry automatically",
+  "server.retry": "Retry",
+  "server.retryingNow": "Retrying…",
   "server.notSet": "Not connected to a server yet: remote control works once it connects, nothing to set here",
 
   "menu.title": "Settings",

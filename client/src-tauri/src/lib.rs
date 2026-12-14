@@ -33,9 +33,10 @@ mod viewer;
 mod winsvc;
 
 use std::path::PathBuf;
-use std::sync::{LazyLock, Mutex};
+use std::sync::{LazyLock, Mutex, Weak};
 use std::time::Duration;
 
+use nife_remote_link::controller::ControllerService;
 use nife_remote_link::secure::Identity;
 use nife_remote_link::{Problem, ServerState};
 use serde::Serialize;
@@ -59,6 +60,9 @@ pub struct AppState {
     console: tokio::sync::OnceCell<String>,
     /// 开着的远程窗口（控制台左栏"会话中"，见 [`viewer`]）
     open: viewer::Open,
+    /// 每条控制台连接的控制端服务（弱引用，见 [`console`] 的 `on_service`）：
+    /// 界面的"重试"用它们立即重连一次中转服务器（见 [`controller_retry`]）
+    console_svcs: Mutex<Vec<Weak<ControllerService>>>,
 }
 
 #[derive(Default)]
@@ -319,9 +323,10 @@ struct AppInfo {
 fn app_info() -> AppInfo {
     AppInfo {
         version: config::VERSION,
-        server: config::settings().server.clone(),
+        // 账号服务刚分的（内存值）优先，见 config::relay_now
+        server: config::relay_now().0,
         account_ready: !accounts::base_url().is_empty(),
-        configured: config::server_configured(),
+        configured: config::configured(),
         hostname: sysinfo::host_identity().0,
         lang: i18n::current(),
         config_path: config::path().map(|p| p.display().to_string()),
@@ -746,21 +751,35 @@ fn recent_drop(code: Option<String>) -> Result<profile::Profile, Problem> {
     Ok(p)
 }
 
-/// 重新问账号服务要一次中转服务器（连接失败时界面会自动调；分配变了返回 true，界面再重启生效）
+/// 重新问账号服务要一次中转服务器（连接失败时界面会自动调，"重试"按钮也先调这个；
+/// 分配变了返回 true，界面再重启生效）
 #[tauri::command]
 async fn relay_refresh() -> Result<bool, Problem> {
     let auth = accounts::base_url();
     if auth.is_empty() {
         return Ok(false);
     }
-    let before = (
-        config::settings().server.clone(),
-        config::settings().server_fp.clone(),
-    );
+    let before = config::relay_now();
     let Some(relay) = relay::resolve(&auth).await else {
         return Ok(false);
     };
     Ok(before != (relay.address(), relay.fingerprint))
+}
+
+/// 界面的"重试"（网络状态）：账号服务的分配没变时也立即重连一次中转服务器，
+/// 不等退避（每条控制台连接的控制端服务都被叫醒，见 [`ControllerService::retry_now`]）
+#[tauri::command]
+fn controller_retry(state: tauri::State<'_, AppState>) {
+    let mut svcs = state.console_svcs.lock().unwrap();
+    // 顺手清掉已经断开的控制台连接
+    svcs.retain(|w| {
+        if let Some(svc) = w.upgrade() {
+            svc.retry_now();
+            true
+        } else {
+            false
+        }
+    });
 }
 
 /// 断开所有正在控制本机的控制端（左栏被控卡点开放大后那一页的按钮）
@@ -793,6 +812,9 @@ async fn pairing_save(state: tauri::State<'_, AppState>, code: String) -> Result
 /// 重启程序：服务器地址和指纹在启动时读一次（见 [`config::settings`]），改完靠这个生效
 #[tauri::command]
 fn restart_app(app: AppHandle) {
+    // 先放手里的单实例锁：restart 会先拉起新进程、后退出旧进程，
+    // 锁不提前释放的话新进程会弹"已经在运行"然后退出（旧进程跟着关窗，看起来像闪退）
+    single_instance::release();
     app.restart();
 }
 
@@ -885,11 +907,11 @@ pub fn run() {
         std::process::exit(code);
     }
     init_logging();
-    let Some(_instance) = single_instance::acquire() else {
-        // 已经有一个在运行（托盘里）：说一句再退出（不说的话看起来像闪退）
+    // 已经有一个在运行（托盘里）：说一句再退出（不说的话看起来像闪退）
+    if !single_instance::acquire() {
         single_instance::show_already_running();
         return;
-    };
+    }
     // Windows：安装好的 Nife Remote 由系统服务运行被控端；发布版必须安装，调试构建直接运行时被控端在本进程里运行
     let service_mode = winsvc::installed_here();
     if !service_mode && !cfg!(debug_assertions) {
@@ -904,10 +926,12 @@ pub fn run() {
         }
         config::keep_file();
     }
-    // 配了账号服务的话：启动时先问它"中转服务器在哪"，写进 config.toml 再启动各种服务。
+    // 配了账号服务的话：每次启动都先问它"中转服务器在哪"，再启动各种服务。
     // 拉不到就保留上一次的值（离线也能连已经配好的服务器）。
+    // Windows 安装版：托盘写不了安装目录的 config.toml，分配的值记在内存里供本进程用
+    // （见 config::set_relay_override）；文件由服务里的被控端维护，它启动时也会自己问一次
     let auth = accounts::base_url();
-    if !auth.is_empty() && !service_mode {
+    if !auth.is_empty() {
         let _ = tauri::async_runtime::block_on(async { relay::resolve(&auth).await });
     }
     enable_dpi_awareness();
@@ -923,6 +947,7 @@ pub fn run() {
             service_mode,
             console: Default::default(),
             open: Default::default(),
+            console_svcs: Mutex::default(),
         })
         // 控制台的麦克风（把本机的麦克风发给对方，见 client/src/lib/mic.ts）：用户在连接里打开了才会用到，
         // 直接允许，不再弹 WebView 自己的询问（控制台的数据目录是临时的，不然每次打开控制台都要问一遍）
@@ -941,6 +966,7 @@ pub fn run() {
             devices_save,
             pairing_save,
             relay_refresh,
+            controller_retry,
             clear_cache,
             kick_all,
             kick_session,

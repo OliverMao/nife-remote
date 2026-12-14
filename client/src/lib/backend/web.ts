@@ -478,6 +478,8 @@ class WebConsole extends ConsoleLink implements Backend {
   async relayRefresh(): Promise<boolean> {
     return false;
   }
+  // 网页版没有"立即重连"的入口：重连靠链接自己的退避重试
+  async controllerRetry(): Promise<void> {}
   async restartApp(): Promise<void> {
     throw new Error("the web console can't restart itself");
   }
