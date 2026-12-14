@@ -238,8 +238,8 @@ export class RemoteSession {
   ) {
     this.code = code;
     this.codeNum = Number(code.replace(/\D/g, ""));
-    // 编码格式每次连接都用默认值（H.264，见 codec.ts 的 AUTO_CODECS）：存下来的画质里可能是旧版本
-    // 自动选的 AV1 / H.265（解不出来会黑屏）；某次连接里在画质面板手动改的格式只影响那次
+    // 编码格式每次连接都用默认值（优先 H.265，用不了退 H.264，见 codec.ts 的 AUTO_CODECS）：存下来的画质里可能是
+    // 旧版本或某次会话选的格式（不一定解得出来）；某次连接里在画质面板手动改的格式只影响那次
     // 缩放优先也用默认值（文字清晰）；老设备存下来的画质里没有这一项
     this.settings = {
       ...settings,
@@ -636,22 +636,24 @@ export class RemoteSession {
    * 关键帧 Worker 已经要了。
    */
   /**
-   * 连上之后一直没画面时的兜底：**指定了 AV1** 却等不到第一帧，就换下一档能用的格式。
+   * 连上之后一直没画面时的兜底：**指定了 H.265 / AV1** 却等不到第一帧，就换下一档能用的格式。
    *
-   * AV1 在 WebView2 里经常"配置说支持、实际解不出"，而且不报错（`onUndecodable` 救不到），
+   * 这两个格式硬解都不稳，经常"配置说支持、实际一帧都解不出"，而且不报错（`onUndecodable` 救不到），
    * 表现就是有码率、有 fps、纯黑。换格式之后对方会重建编码器、重发关键帧，画面就回来了。
+   * H.264 解码可靠，没画面是被控端那边的事（锁屏、没有显示器），不替它换格式。
    */
   private watchFirstFrame() {
     this.clearFrameWatchdog();
     this.frameWatchdog = window.setTimeout(() => {
       this.frameWatchdog = undefined;
       if (this.disposed || this.gotFrame || this.sid === null) return;
-      if (this.settings.codec !== "av1") return; // 别的格式没画面是被控端那边的事（锁屏、没有显示器）
-      const decoders = store.get().decoders.filter((c) => c !== "av1");
+      const codec = this.settings.codec;
+      if (codec !== "av1" && codec !== "h265") return; // H.264 没画面是被控端那边的事（锁屏、没有显示器）
+      const decoders = store.get().decoders.filter((c) => c !== codec);
       store.setDecoders(decoders);
       const to = bestCodec(decoders, this.hostCodecs);
-      console.warn(`no frame with av1, switching to ${to}`);
-      this.notice = { kind: "codecFallback", codec: CODEC_LABEL.av1, to: CODEC_LABEL[to] };
+      console.warn(`no frame with ${codec}, switching to ${to}`);
+      this.notice = { kind: "codecFallback", codec: CODEC_LABEL[codec], to: CODEC_LABEL[to] };
       this.updateSettings({ ...this.settings, codec: to });
     }, FIRST_FRAME_MS);
   }
@@ -995,8 +997,8 @@ export class RemoteSession {
   }
 
   /**
-   * 知道对方支持哪些格式之后：当前选的格式双方不是都支持时，按优先级（AV1 > HEVC > H.264）换成能用的里最好的。
-   * 例如 Mac 被控端没有 AV1 编码器：请求 AV1 时对方自己只会回退到 H.264，这里改为请求 HEVC。
+   * 知道对方支持哪些格式之后：当前选的格式双方不是都支持时，换成能用的里最好的（bestCodec 按 AUTO_CODECS：H.265 > H.264）。
+   * 例如被控端没有 H.265 硬件编码器：请求 H.265 时对方自己只会回退到 H.264，这里改为请求 H.264。
    */
   private fitCodec() {
     const decoders = store.get().decoders;
