@@ -251,6 +251,19 @@ where
     let direct = DirectHub::start(&sig.endpoint, &sig.punch, &sig.conn)
         .inspect_err(|e| warn!("direct paths are unavailable: {e:#}"))
         .ok();
+    // 路由器端口映射（打开时）：趁现在把直连端口映射好、热好缓存，直连候选地址就能附上映射出来的
+    // WAN 地址（见 crate::portmap）。任务跟着这条连接活，重连（换了网络）会重做一轮
+    let _portmap = if link.portmap {
+        match sig.endpoint.local_addr() {
+            Ok(local) => Some(crate::portmap::spawn(local.port())),
+            Err(e) => {
+                warn!("can't read the local port, skipping port mapping: {e:#}");
+                None
+            }
+        }
+    } else {
+        None
+    };
 
     let mut sessions: JoinSet<u64> = JoinSet::new();
     // 每一路控制端一条 kick 通道：往里面发（带上原因）就让那一路向控制端发送 Bye 并结束

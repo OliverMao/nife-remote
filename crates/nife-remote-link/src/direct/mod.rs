@@ -95,7 +95,8 @@ pub(crate) fn canonical(a: SocketAddr) -> SocketAddr {
 }
 
 /// 对方的候选地址里本端用得上的：本端的 socket 说得了的地址族（双栈的两种都行，只有 IPv4 的只要 IPv4），
-/// 不是 0.0.0.0、组播、广播，最多 [`MAX_DIRECT_ADDRS`] 个
+/// 不是 0.0.0.0、组播、广播，端口在 1024 以上（连中转 / 直连的端口都是临时端口，低位端口一律不要，
+/// 免得照着对方的地址去打洞时打到知名服务上），最多 [`MAX_DIRECT_ADDRS`] 个
 pub(crate) fn usable(theirs: &[SocketAddr], endpoint: &Endpoint) -> Vec<SocketAddr> {
     let Ok(local) = endpoint.local_addr() else {
         return Vec::new();
@@ -104,7 +105,7 @@ pub(crate) fn usable(theirs: &[SocketAddr], endpoint: &Endpoint) -> Vec<SocketAd
         .iter()
         .take(MAX_DIRECT_ADDRS)
         .map(|a| canonical(*a))
-        .filter(|a| (a.is_ipv4() || local.is_ipv6()) && a.port() != 0)
+        .filter(|a| (a.is_ipv4() || local.is_ipv6()) && a.port() >= 1024)
         .filter(|a| match a.ip() {
             IpAddr::V4(ip) => !(ip.is_unspecified() || ip.is_multicast() || ip.is_broadcast()),
             IpAddr::V6(ip) => !(ip.is_unspecified() || ip.is_multicast()),

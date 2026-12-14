@@ -58,6 +58,9 @@ pub struct LinkConfig {
     /// 配置了中转服务器地址。`false`：客户端还没填过（编进程序的也只是占位值），
     /// 直接报告 [`Problem::NoServer`]，不连接也不重试（见 [`LinkConfig::unconfigured`]）
     pub configured: bool,
+    /// 被控端连上服务器后要不要做路由器端口映射（NAT-PMP / PCP / UPnP-IGD，见 [`crate::portmap`]），
+    /// 提高直连成功率。映射的只是直连那一个 UDP 端口，带租约、到期自动失效
+    pub portmap: bool,
 }
 
 impl std::fmt::Debug for LinkConfig {
@@ -67,6 +70,7 @@ impl std::fmt::Debug for LinkConfig {
             .field("pinned", &self.pinned())
             .field("name", &self.name)
             .field("os", &self.os)
+            .field("portmap", &self.portmap)
             .finish()
     }
 }
@@ -131,6 +135,7 @@ impl LinkConfig {
             name: name.into(),
             os: os.into(),
             configured: true,
+            portmap: true,
         })
     }
 

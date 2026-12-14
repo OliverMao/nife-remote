@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use nife_remote_proto::SessionLane;
-use nife_remote_proto::session::{DirectOffer, HostDatagram, HostMsg};
+use nife_remote_proto::session::{DirectOffer, HostDatagram, HostMsg, MAX_DIRECT_ADDRS};
 use anyhow::{Context, Result};
 use quinn::{Connection, Endpoint, RecvStream};
 use tokio::sync::{Notify, Semaphore, mpsc};
@@ -192,7 +192,17 @@ pub(crate) async fn run(mut s: Session) {
     loop {
         round += 1;
         let hub = s.link.hub.clone();
-        let ours = candidates(&hub.endpoint, &hub.relay, s.link.observed);
+        // 候选地址：本机的之外，再附上路由器映射出来的 WAN 地址（如果有）。路由器上的映射是
+        // 静态、对来源不变的，控制端照着它连过来不依赖打洞——被控端在对称 NAT 后面（打洞打不通、
+        // `observed` 那个端口又被过滤）时靠它直连。常见情况下它和 `observed` 是同一个地址（会被去重），
+        // 中转走 IPv6 时它多给一条 IPv4 的路（见 crate::portmap）
+        let mut ours = candidates(&hub.endpoint, &hub.relay, s.link.observed);
+        for wan in crate::portmap::cached_wan_addrs() {
+            if !ours.contains(&wan) {
+                ours.push(wan);
+            }
+        }
+        ours.truncate(MAX_DIRECT_ADDRS);
         let offered = ours.clone();
         debug!(
             session_id = s.session_id,

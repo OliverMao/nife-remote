@@ -95,6 +95,9 @@ pub struct Settings {
     pub autostart: bool,
     /// 没配对过的控制端怎么办（`access`）：要配对码（默认），或者知道控制码就能连
     pub access: Access,
+    /// 要不要做路由器端口映射（NAT-PMP / PCP / UPnP-IGD）提高直连成功率（`portmap`，默认开）：
+    /// 见 `nife_remote_link::portmap`。映射的只是直连那一个 UDP 端口，带租约、到期自动失效
+    pub portmap: bool,
     /// 服务器分配的控制码和加密过的密钥（`[code]`），用 [`Settings::code`] 解开
     saved_code: Option<(i64, String)>,
 }
@@ -106,6 +109,7 @@ impl Default for Settings {
             server_fp: DEFAULT_SERVER_FP.to_string(),
             autostart: true,
             access: Access::Pairing,
+            portmap: true,
             saved_code: None,
         }
     }
@@ -196,6 +200,10 @@ fn parse(text: &str) -> Result<Settings> {
     if let Some(v) = doc.get("autostart").and_then(|v| v.as_bool()) {
         s.autostart = v;
     }
+    // 端口映射开关：没写就是默认开（见 Settings::default）
+    if let Some(v) = doc.get("portmap").and_then(|v| v.as_bool()) {
+        s.portmap = v;
+    }
     // 只有写明了 "open" 才不要配对码：写错了的按更安全的来
     if let Some(v) = doc.get("access").and_then(|v| v.as_str()) {
         s.access = match v.trim() {
@@ -248,7 +256,7 @@ pub fn link() -> Arc<LinkConfig> {
         let (server, fp) = relay_now();
         let (name, os) = crate::sysinfo::host_identity();
         let configured = configured();
-        let link = LinkConfig::new(server.clone(), &fp, name.clone(), os.clone())
+        let mut link = LinkConfig::new(server.clone(), &fp, name.clone(), os.clone())
             .unwrap_or_else(|e| {
                 // 指纹写错了：不能因此就不校验证书。用一个不可能对得上的指纹，连接时报“证书指纹不匹配”
                 error!("config.toml: invalid server_fp ({e:#}), refusing to connect");
@@ -258,8 +266,11 @@ pub fn link() -> Arc<LinkConfig> {
                     name,
                     os,
                     configured,
+                    portmap: true,
                 }
             });
+        // 端口映射开关（config.toml 的 portmap，默认开）
+        link.portmap = settings().portmap;
         // 没配置过服务器（用的是占位的 127.0.0.1:4433）：不连接、不重试
         Arc::new(if configured {
             link
