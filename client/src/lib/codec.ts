@@ -113,14 +113,13 @@ export function markH264NeedsAvc() {
 }
 
 /**
- * 默认（自动）用的编码格式：优先 **H.265**（硬件编码省带宽、硬解省 CPU），用不了再退 **H.264**。
+ * 默认（自动）用的编码格式，按压缩率从高到低：**AV1 > H.265 > H.264**，选双方都能用的里最好的一个。
  *
- * H.265 在部分显卡/驱动上硬解不稳（可能解不出画面），所以退路是兼容性最好的 H.264（所有电脑都能硬解）；
- * 连上后等不到第一帧会自动降级（见 session.ts 的 watchFirstFrame）。AV1 在 WebView2 里更不可靠
- * （`isConfigSupported` 说支持，实际经常解不出画面：有码率、有 fps、纯黑，而且不报错，自动降级也救不回来），
- * 仍只在画质面板里手动选。
+ * AV1 / H.265 在部分机器上解码不稳（可能"配置说支持、实际解不出画面"且不报错），连上后等不到第一帧
+ * 会自动降到下一档（见 session.ts 的 watchFirstFrame / onUndecodable）；H.264 双方一定支持，永远兜底。
+ * 注意：AV1 排第一，在它解码不稳的机器上首帧要等约 4 秒（看门狗超时）才降级。
  */
-const AUTO_CODECS: readonly Codec[] = ["h265", "h264"];
+const AUTO_CODECS: readonly Codec[] = ["av1", "h265", "h264"];
 
 /** 画质面板里列出的顺序：常用的两个在前，实验性的 AV1 放在最后 */
 export const CODEC_ORDER: readonly Codec[] = ["h264", "h265", "av1"];
@@ -133,7 +132,7 @@ export function codecUsable(c: Codec, decoders: Codec[], hostCodecs?: Codec[]): 
   return c === "h264" || (decoders.includes(c) && (hostCodecs?.includes(c) ?? true));
 }
 
-/** 自动选择：按 {@link AUTO_CODECS} 选出能用的格式里压缩率最高的一个（AV1 不参与，见上） */
+/** 自动选择：按 {@link AUTO_CODECS} 的顺序（AV1 > H.265 > H.264）选出双方都能用的格式 */
 export function bestCodec(decoders: Codec[], hostCodecs?: Codec[]): Codec {
   return AUTO_CODECS.find((c) => codecUsable(c, decoders, hostCodecs)) ?? "h264";
 }

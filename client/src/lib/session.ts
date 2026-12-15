@@ -238,7 +238,7 @@ export class RemoteSession {
   ) {
     this.code = code;
     this.codeNum = Number(code.replace(/\D/g, ""));
-    // 编码格式每次连接都用默认值（优先 H.265，用不了退 H.264，见 codec.ts 的 AUTO_CODECS）：存下来的画质里可能是
+    // 编码格式每次连接都用默认值（AV1 > H.265 > H.264，见 codec.ts 的 AUTO_CODECS）：存下来的画质里可能是
     // 旧版本或某次会话选的格式（不一定解得出来）；某次连接里在画质面板手动改的格式只影响那次
     // 缩放优先也用默认值（文字清晰）；老设备存下来的画质里没有这一项
     this.settings = {
@@ -997,8 +997,8 @@ export class RemoteSession {
   }
 
   /**
-   * 知道对方支持哪些格式之后：当前选的格式双方不是都支持时，换成能用的里最好的（bestCodec 按 AUTO_CODECS：H.265 > H.264）。
-   * 例如被控端没有 H.265 硬件编码器：请求 H.265 时对方自己只会回退到 H.264，这里改为请求 H.264。
+   * 知道对方支持哪些格式之后：当前选的格式双方不是都支持时，换成能用的里最好的（bestCodec 按 AUTO_CODECS：
+   * AV1 > H.265 > H.264）。例如被控端没有 AV1 编码器：请求 AV1 时用不了，这里改为请求双方都支持的下一档。
    */
   private fitCodec() {
     const decoders = store.get().decoders;
